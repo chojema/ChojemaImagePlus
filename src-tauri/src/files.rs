@@ -21,7 +21,7 @@ const DECODED: &[&str] = &[];
 const DECODED: &[&str] = &["tif", "tiff", "heic", "heif"];
 
 /// Videos the system web view can play.
-pub const VIDEO: &[&str] = &["mp4", "m4v", "mov", "webm"];
+pub const VIDEO: &[&str] = &["mp4", "m4v", "mov", "webm", "mkv", "avi"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -85,6 +85,8 @@ pub fn mime(path: &Path) -> &'static str {
         #[cfg(not(target_os = "macos"))]
         Some("mov") => "video/mp4",
         Some("webm") => "video/webm",
+        Some("mkv") => "video/x-matroska",
+        Some("avi") => "video/x-msvideo",
         _ => "application/octet-stream",
     }
 }
@@ -324,6 +326,7 @@ mod tests {
             ["2.jpg", "10.jpg", "clip.MOV", "y.png", "z.gif", "x.png"]
         );
         assert!(super::is_video(&base.join("clip.MOV")));
+        assert!(super::is_video(std::path::Path::new("a.MKV")) && super::is_video(std::path::Path::new("a.avi")));
         assert_eq!(super::scan_tree(&base, true, 3).unwrap().len(), 3);
         let _ = std::fs::remove_dir_all(base);
     }

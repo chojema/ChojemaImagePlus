@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.10
+
+- List MKV and AVI videos. Playback and thumbnails depend on system codec support; most AVI files will not play.
+
 ## 0.20.9
 
 - Span the single-selection status line across the full app window, including in dual-pane mode. It follows the active pane's selection.
