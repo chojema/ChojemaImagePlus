@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.11
+
+- Register image types on Windows under a unique name (ChojemaImagePlus.Image) and list the app in Explorer's Open with menu and Default apps. Remove the generic "Image" registration left by earlier versions. To open images by double-clicking, choose the app as the default once in Windows settings.
+
 ## 0.20.10
 
 - List MKV and AVI videos. Playback and thumbnails depend on system codec support; most AVI files will not play.

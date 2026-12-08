@@ -339,4 +339,25 @@ mod tests {
         assert_eq!(natural_cmp("x1", "x01"), Ordering::Less);
         assert_eq!(natural_cmp("same", "same"), Ordering::Equal);
     }
+
+    #[test]
+    fn installer_hooks_cover_every_associated_extension() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let assoc = &conf["bundle"]["fileAssociations"];
+        let mut want: Vec<&str> = assoc
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|a| a["ext"].as_array().unwrap().iter().map(|e| e.as_str().unwrap()))
+            .collect();
+        let mut have: Vec<&str> = include_str!("../windows/hooks.nsh")
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("!insertmacro ${M} \""))
+            .map(|l| l.trim_end_matches('"'))
+            .collect();
+        want.sort_unstable();
+        have.sort_unstable();
+        assert_eq!(have, want);
+        assert!(include_str!("../windows/hooks.nsh").contains(assoc[0]["name"].as_str().unwrap()));
+    }
 }

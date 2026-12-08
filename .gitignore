@@ -39,6 +39,9 @@
 !/src-tauri/Cargo.lock
 !/src-tauri/build.rs
 !/src-tauri/tauri.conf.json
+!/src-tauri/windows/
+/src-tauri/windows/*
+!/src-tauri/windows/hooks.nsh
 !/src-tauri/capabilities/
 /src-tauri/capabilities/*
 !/src-tauri/capabilities/default.json
