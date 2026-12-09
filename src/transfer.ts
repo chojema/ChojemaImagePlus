@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
 import { $, isWindows, parentOf, samePath, showToast } from "./common";
 import { errorText, t } from "./i18n";
 import { ask } from "./modal";
@@ -284,7 +285,7 @@ export class Transfer {
     const images = paths.filter((p) => trashed.has(p));
     if (outcome.done.length) showToast(t.trashed(outcome.done.length));
     this.refresh();
-    if (outcome.failed.length) await this.reportFailures(outcome.failed);
+    if (outcome.failed.length) await this.reportFailures(outcome.failed, true);
     return images;
   }
 
@@ -309,24 +310,33 @@ export class Transfer {
     }
   }
 
-  async reportFailures(failed: { src: string; error: string }[]): Promise<void> {
+  async reportFailures(failed: { src: string; error: string }[], trash = false): Promise<void> {
     const describe = (code: string) => {
       if (code.startsWith("other:")) return code.slice(6);
       return t.failReason[code] ?? code;
     };
     const lines = failed.slice(0, 5).map((f) => `${baseName(f.src)}: ${describe(f.error)}`);
     if (failed.length > 5) lines.push(t.andMore(failed.length - 5));
-    const permission = failed.some((f) => f.error === "permission");
-    if (permission) lines.push("", isWindows ? t.permissionHintWindows : t.permissionHintMac);
+    const denied = failed.filter((f) => f.error === "permission");
+    const reopen = trash && !isWindows && denied.length > 0;
+    if (denied.length) lines.push("", reopen ? t.trashPermissionHintMac : isWindows ? t.permissionHintWindows : t.permissionHintMac);
     const a = await ask({
       title: t.failedTitle(failed.length),
       message: lines.join("\n"),
       choices: [
-        ...(permission ? [{ id: "settings", label: t.openPrivacy }] : []),
+        ...(reopen ? [{ id: "reopen", label: t.trashSelectFiles }] : []),
+        ...(denied.length ? [{ id: "settings", label: t.openPrivacy }] : []),
         { id: "ok", label: t.close, primary: true },
       ],
       cancel: "ok",
     });
+    if (a.choice === "reopen") {
+      try {
+        await open({ multiple: denied.length > 1, defaultPath: denied[0].src, title: t.trashSelectFiles });
+      } catch (err) {
+        showToast(errorText(err), 4000);
+      }
+    }
     if (a.choice === "settings") void invoke("open_privacy_settings");
   }
 }

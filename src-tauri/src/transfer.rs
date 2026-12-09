@@ -259,18 +259,50 @@ pub fn reason(err: &io::Error) -> String {
     }
 }
 
-/// Moves a file to the trash without needing extra permissions (on macOS, no Finder automation).
+#[cfg(target_os = "macos")]
+fn macos_trash_error(err: &objc2_foundation::NSError) -> io::Error {
+    use objc2_foundation::{NSCocoaErrorDomain, NSFileReadNoPermissionError, NSFileWriteNoPermissionError, NSPOSIXErrorDomain};
+    let domain = err.domain();
+    let code = err.code();
+    if &*domain == unsafe { NSCocoaErrorDomain }
+        && (code == NSFileReadNoPermissionError || code == NSFileWriteNoPermissionError)
+    {
+        io::ErrorKind::PermissionDenied.into()
+    } else if &*domain == unsafe { NSPOSIXErrorDomain } {
+        io::Error::from_raw_os_error(code as i32)
+    } else {
+        io::Error::other(err.localizedDescription().to_string())
+    }
+}
+
+/// Moves a file to the system trash.
+#[cfg(target_os = "macos")]
 pub fn to_trash(path: &Path) -> io::Result<()> {
-    #[cfg(target_os = "macos")]
-    let result = {
-        use trash::macos::{DeleteMethod, TrashContextExtMacos};
-        let mut ctx = trash::TrashContext::default();
-        ctx.set_delete_method(DeleteMethod::NsFileManager);
-        ctx.delete(path)
+    use objc2_foundation::{NSFileManager, NSURL};
+    use std::{ffi::CString, os::unix::ffi::OsStrExt, ptr::NonNull};
+
+    let path = std::path::absolute(path)?;
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err(io::ErrorKind::InvalidInput.into());
     };
-    #[cfg(not(target_os = "macos"))]
-    let result = trash::delete(path);
-    result.map_err(|e| match e {
+    // Resolve folder aliases without following the selected item if it is a symlink.
+    let path = parent.canonicalize()?.join(name);
+    let bytes = CString::new(path.as_os_str().as_bytes())?;
+    let url = unsafe {
+        NSURL::fileURLWithFileSystemRepresentation_isDirectory_relativeToURL(
+            NonNull::from(bytes.as_bytes_with_nul()).cast(),
+            false,
+            None,
+        )
+    };
+    NSFileManager::defaultManager()
+        .trashItemAtURL_resultingItemURL_error(&url, None)
+        .map_err(|err| macos_trash_error(&err))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn to_trash(path: &Path) -> io::Result<()> {
+    trash::delete(path).map_err(|e| match e {
         trash::Error::Os { code, .. } => io::Error::from_raw_os_error(code),
         other => io::Error::other(other.to_string()),
     })
@@ -494,6 +526,16 @@ mod tests {
         assert_eq!(reason(&io::Error::from(io::ErrorKind::PermissionDenied)), "permission");
         assert_eq!(reason(&io::Error::from(io::ErrorKind::StorageFull)), "no_space");
         assert!(reason(&io::Error::other("boom")).starts_with("other:"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn cocoa_trash_permission_error_is_localized() {
+        use objc2_foundation::{NSError, NSCocoaErrorDomain, NSFileWriteNoPermissionError, NSPOSIXErrorDomain};
+        let denied = unsafe { NSError::errorWithDomain_code_userInfo(NSCocoaErrorDomain, NSFileWriteNoPermissionError, None) };
+        assert_eq!(reason(&macos_trash_error(&denied)), "permission");
+        let unrelated = unsafe { NSError::errorWithDomain_code_userInfo(NSPOSIXErrorDomain, NSFileWriteNoPermissionError, None) };
+        assert!(reason(&macos_trash_error(&unrelated)).starts_with("other:"));
     }
 
     #[test]

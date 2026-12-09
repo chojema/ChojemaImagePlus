@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.12
+
+- When macOS denies access to a Dropbox file during a move to Trash, the error dialog can open the system file picker. Select and open the failed file there, then retry moving it to the Trash.
+
 ## 0.20.11
 
 - Register image types on Windows under a unique name (ChojemaImagePlus.Image) and list the app in Explorer's Open with menu and Default apps. Remove the generic "Image" registration left by earlier versions. To open images by double-clicking, choose the app as the default once in Windows settings.
