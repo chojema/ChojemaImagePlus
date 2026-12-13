@@ -190,8 +190,17 @@ async function flow(engine) {
       const r = row?.getBoundingClientRect();
       return r && r.height > 0 && row.title === "/Photos" && r.top >= area.top && r.bottom <= area.bottom + 1;
     });
+    const title = (expected) => page.waitForFunction((want) =>
+      window.calls.filter((c) => c.command === "plugin:window|set_title").at(-1)?.args.value === want, expected);
+    await title("C.png - /Photos");
     await page.keyboard.press("Escape");
     await folderInSight();
+    // The title follows the selection, not the photo viewed last.
+    await title("C.png - /Photos");
+    await page.locator('.cell[data-index="1"]').click();
+    await title("B.png - /Photos");
+    await page.keyboard.press("ControlOrMeta+a");
+    await title("Photos - /Photos");
     for (const hide of [
       () => page.locator("#tree .twisty").first().click(),
       () => page.locator(".side-scroll").evaluate((el) => (el.scrollTop = 0)),

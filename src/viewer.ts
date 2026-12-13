@@ -1,6 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { $, Entry, formatDuration, formatSize, isFullscreen, isVideo, isWindows, setWindowTitle, showToast, toggleFullscreen } from "./common";
+import { $, Entry, fileTitle, formatDuration, formatSize, isFullscreen, isVideo, isWindows, setWindowTitle, showToast, toggleFullscreen } from "./common";
 import { altersPicture, Edit, NO_EDIT, renderEdit, turn } from "./edit";
 import { t } from "./i18n";
 import { showMenu } from "./menu";
@@ -9,7 +9,6 @@ import { saveSettings, settings } from "./settings";
 import { View } from "./view";
 import { PhotoDetails } from "./photo-info";
 
-const APP_NAME = "Chojema Image+";
 const ZOOM_STEP = 1.25;
 const SEEK_STEP = 5;
 const HOLD_DELAY = 150;
@@ -345,6 +344,8 @@ export class Viewer {
   close(): void {
     this.loadToken++;
     this.clearEdit();
+    // Hiding the stage resizes it, which must not bring this photo's title back.
+    this.view.width = this.view.height = 0;
     this.stopVideo();
     this.img.removeAttribute("src");
     this.img.classList.remove("visible");
@@ -429,7 +430,7 @@ export class Viewer {
     this.infoName.textContent = entry.name;
     this.infoDetail.textContent = parts.join("  ·  ");
     this.zoomLabel.textContent = v.loaded ? `${Math.round(v.scale * 100)}%` : "";
-    setWindowTitle(`${entry.name} - ${APP_NAME}`);
+    setWindowTitle(fileTitle(entry));
   }
 
   private showMessage(text: string | null): void {

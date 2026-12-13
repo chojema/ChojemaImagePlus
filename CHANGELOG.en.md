@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.0
+
+- Update from inside the app. Check for updates in the About window shows the new version and its changes; if you choose, the app downloads it, installs it, and reopens. Install this version by hand; later versions can be installed from the app.
+- Add Check for updates when the app opens to Settings. It is off by default, and the app then contacts GitHub only when you click Check for updates.
+- Show the file name and folder path in the window title. In the gallery it follows the selected image, or shows the current folder when no image or several images are selected.
+- Fix the window title keeping the previous photo's name after returning to the gallery.
+
 ## 0.21.1
 
 - When you return to the gallery from the image view, compare, or a slideshow, the folder list expands and scrolls so the current folder is always in sight.

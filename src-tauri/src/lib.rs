@@ -13,6 +13,7 @@ mod protocol;
 mod settings;
 mod thumbs;
 mod transfer;
+mod update;
 mod watch;
 #[cfg(windows)]
 mod wic;
@@ -322,6 +323,7 @@ fn reveal(path: String) {
 /// Pages the About window may open in the default browser.
 const LINKS: &[&str] = &[
     "https://github.com/chojema/ChojemaImagePlus",
+    "https://github.com/chojema/ChojemaImagePlus/releases/latest",
     "https://chojema.github.io/AppPark/",
     "https://github.com/chojema/ChojemaImagePlus/blob/main/THIRD-PARTY-NOTICES.txt",
 ];
@@ -459,9 +461,11 @@ pub fn run() {
             focus_main(app);
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(LaunchState::default())
         .manage(TransferCancel::default())
         .manage(AboutItem::default())
+        .manage(update::Pending::default())
         .on_menu_event(|app, event| {
             match event.id().as_ref() {
                 "about" => {
@@ -562,7 +566,9 @@ pub fn run() {
             export_plan,
             export_run,
             edit_save,
-            edit_can_overwrite
+            edit_can_overwrite,
+            update::update_check,
+            update::update_install
         ])
         .build(tauri::generate_context!())
         .expect("failed to build application");

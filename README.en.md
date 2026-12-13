@@ -54,6 +54,7 @@ A lightweight, fast image viewer for Windows and macOS.
 - Favorite folders (add, remove, rename, reorder) and a recent folders list
 - The Back folder button (Alt + ←, also ⌘ + [ on macOS) returns to a previously visited folder and restores selection and scroll position. It is separate from Parent folder, and each folder pane keeps its own history.
 - Drag and drop, open several files at once, image file associations (open with a double-click)
+- **Updates**: check for a new version in the About window and, if you choose, download it, install it, and reopen the app. Downloads are installed only after their signature is verified.
 - Settings: interface language (follow system / 한국어 / English), screen shown when the app opens (last folder / empty screen), delete stored thumbnails
   - In dual-pane mode, each pane restores its own folder; empty startup leaves both panes empty. The horizontal or vertical layout is retained. A pane stays empty if its saved folder is unavailable.
 
@@ -166,7 +167,7 @@ The mouse wheel pans when the image is larger than the window, and otherwise mov
 
 ## Privacy
 
-The app never connects to the network and does not collect or send any information. Favorites, recent folders, and settings are stored only in the app's settings folder on this computer, and thumbnails only in the app's cache folder.
+By default the app contacts GitHub only when you click Check for updates in the About window. If you turn on Check for updates when the app opens in Settings, it also does so at launch. Photos, folders, and usage are never collected or sent. Favorites, recent folders, and settings are stored only in the app's settings folder on this computer, and thumbnails only in the app's cache folder.
 
 ## Links
 

@@ -333,6 +333,13 @@
         <h2 id="about-name">Chojema Image+</h2>
         <p id="about-version"></p>
         <p id="about-description"></p>
+        <div id="about-update">
+          <button id="update-button" type="button"></button>
+          <p id="update-status" role="status"></p>
+          <pre id="update-notes" tabindex="0" hidden></pre>
+          <progress id="update-progress" max="100" value="0" hidden></progress>
+          <button id="update-page" type="button" data-link="https://github.com/chojema/ChojemaImagePlus/releases/latest" hidden></button>
+        </div>
         <p class="about-copyright">© 2026 Chulwoo Park<br /><span id="about-license"></span></p>
         <div class="about-links">
           <button type="button" data-link="https://github.com/chojema/ChojemaImagePlus"><svg viewBox="0 0 24 24"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21" /></svg><span data-t="aboutGithub"></span></button>
@@ -360,6 +367,11 @@
           <legend id="startup-legend"></legend>
           <label><input type="radio" name="startup" value="last" /> <span id="startup-last"></span></label>
           <label><input type="radio" name="startup" value="empty" /> <span id="startup-empty"></span></label>
+        </fieldset>
+        <fieldset>
+          <legend id="update-legend"></legend>
+          <label><input id="update-auto" type="checkbox" /> <span id="update-auto-label"></span></label>
+          <p id="update-auto-hint"></p>
         </fieldset>
         <fieldset>
           <legend id="cache-legend"></legend>

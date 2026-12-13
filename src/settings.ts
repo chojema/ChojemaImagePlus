@@ -44,6 +44,7 @@ export interface Settings {
   edBorder: number;
   edBorderColor: string;
   edSave: "copy" | "overwrite";
+  updateCheck: boolean;
 }
 
 const defaults: Settings = {
@@ -87,6 +88,8 @@ const defaults: Settings = {
   edBorder: 0,
   edBorderColor: "#ffffff",
   edSave: "copy",
+  // Off: the app contacts nothing unless the user asks.
+  updateCheck: false,
 };
 
 export const settings: Settings = { ...defaults };
@@ -130,6 +133,11 @@ export class SettingsDialog {
     $("startup-legend").textContent = t.startup;
     $("startup-last").textContent = t.startupLast;
     $("startup-empty").textContent = t.startupEmpty;
+    $("update-legend").textContent = t.updates;
+    $("update-auto-label").textContent = t.updateAuto;
+    $("update-auto-hint").textContent = t.updateAutoHint;
+    const auto = $<HTMLInputElement>("update-auto");
+    auto.addEventListener("change", () => saveSettings({ updateCheck: auto.checked }));
     $("cache-legend").textContent = t.cache;
     $("clear-cache").textContent = t.clearCache;
     $("settings-close").textContent = t.close;
@@ -160,6 +168,7 @@ export class SettingsDialog {
     for (const radio of this.root.querySelectorAll<HTMLInputElement>('input[name="language"]')) {
       radio.checked = radio.value === settings.language;
     }
+    $<HTMLInputElement>("update-auto").checked = settings.updateCheck;
     this.root.hidden = false;
     $("settings-close").focus();
   }

@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
-import { $, Entry, isVideo, parentOf, samePath, setVideoExtensions, setWindowTitle, showToast, within } from "./common";
+import { $, Entry, fileTitle, isVideo, parentOf, samePath, setVideoExtensions, setWindowTitle, showToast, within } from "./common";
 import { AboutDialog } from "./about";
 import { Compare } from "./compare";
 import type { Edit } from "./edit";
@@ -107,6 +107,9 @@ function updateGalleryToolbar(): void {
   gallerySort.disabled = gallerySize.disabled = !folder;
   galleryStatus.hidden = !pane.statusText;
   galleryStatus.textContent = galleryStatus.title = pane.statusText;
+  if (mode !== "browser") return;
+  const name = folder && folderName(folder);
+  setWindowTitle(pane.selectedFile ? fileTitle(pane.selectedFile) : !folder ? APP_NAME : name === folder ? folder : `${name} - ${folder}`);
 }
 
 function makePane(): Gallery {
@@ -154,7 +157,6 @@ function syncActiveFolder(): void {
   const folder = active().folder;
   library.setActive(folder);
   if (folder) void tree.reveal(folder);
-  setTitle(folder ? `${folderName(folder)} - ${APP_NAME}` : APP_NAME);
   updateFavorite();
 }
 
@@ -238,7 +240,7 @@ const transfer = new Transfer((relocated = [], foldersChanged = false) => {
     library.setActive(active().folder);
     void library.load();
     watchPanes();
-    setTitle(active().folder ? `${folderName(active().folder!)} - ${APP_NAME}` : APP_NAME);
+    updateGalleryToolbar();
     if (foldersChanged) {
       tree.relocate(relocated);
       void tree.refresh(relocated.flatMap((d) => [parentOf(d.from), parentOf(d.to)]).filter((p): p is string => !!p));
@@ -272,7 +274,7 @@ async function transferComparedImage(entry: Entry, transferMode: TransferMode): 
   const dest = await open({ multiple: false, directory: true, defaultPath: parentOf(entry.path) ?? undefined });
   if (typeof dest === "string") await transfer.start([entry.path], dest, transferMode);
 }
-const aboutDialog = new AboutDialog();
+const aboutDialog = new AboutDialog(() => leaveViewer());
 const settingsDialog = new SettingsDialog((choice) => void applyLanguage(choice));
 const RESTORE_KEY = "chojema-image-plus.restore";
 
@@ -336,8 +338,6 @@ async function startSlideshow(folder: string | null): Promise<void> {
   if (!ok) setMode(modeBeforeSlideshow === "viewer" ? "browser" : modeBeforeSlideshow);
 }
 
-const setTitle = setWindowTitle;
-
 function folderName(path: string): string {
   return path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
 }
@@ -358,7 +358,6 @@ function setMode(next: Mode): void {
     const folder = active().folder;
     // The hidden sidebar could not scroll, and the branch may have been closed before.
     if (folder && previous !== "browser") void tree.reveal(folder);
-    setTitle(folder ? `${folderName(folder)} - ${APP_NAME}` : APP_NAME);
     active().focusGrid();
   }
   updateFavorite();
@@ -689,6 +688,7 @@ async function init(): Promise<void> {
     await toggleDual(folder || null);
     activate(restore?.active === 1 ? 1 : 0);
   }
+  if (settings.updateCheck) void aboutDialog.check(true);
 }
 
 void init();

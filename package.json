@@ -1,6 +1,6 @@
 {
   "name": "chojema-image-plus",
-  "version": "0.21.1",
+  "version": "0.22.0",
   "private": true,
   "license": "MIT",
   "author": "Chulwoo Park",
@@ -10,6 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "test:gallery-toolbar": "node tests/gallery-toolbar.mjs",
     "test:viewer-edit": "node tests/viewer-edit.mjs",
+    "test:update": "node tests/update.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

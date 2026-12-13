@@ -255,6 +255,8 @@ export class Gallery {
 
   /** Details of the single selected file, shown in the app-wide status line. */
   statusText = "";
+  /** The selected file when exactly one is selected. */
+  selectedFile: Entry | null = null;
 
   setActive(on: boolean): void {
     this.root.classList.toggle("active", on);
@@ -843,6 +845,7 @@ export class Gallery {
     this.count.textContent = this.count.title = this.folder ? t.count(this.entries.length, this.selected.size) : "";
     const n = this.selected.size;
     const one = n === 1 ? this.entries[[...this.selected][0]] : undefined;
+    this.selectedFile = one ?? null;
     this.statusText = one ? `${formatSize(one.size)} · ${new Date(one.modified).toLocaleString()} · ${one.path}` : "";
     this.hooks.stateChanged();
   }

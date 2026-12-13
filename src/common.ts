@@ -92,8 +92,16 @@ export async function toggleFullscreen(force?: boolean): Promise<void> {
   document.body.classList.toggle("fullscreen", next);
 }
 
+/** Window title for a photo: the name comes first so it survives when a long path is cut off. */
+export function fileTitle(entry: Entry): string {
+  return `${entry.name} - ${parentOf(entry.path) ?? entry.path}`;
+}
+
 // Title updates are chained so quick successive changes cannot arrive out of order.
 let titleChain: Promise<void> = Promise.resolve();
+let lastTitle = "";
 export function setWindowTitle(text: string): void {
+  if (text === lastTitle) return;
+  lastTitle = text;
   titleChain = titleChain.then(() => getCurrentWindow().setTitle(text)).catch(() => {});
 }
