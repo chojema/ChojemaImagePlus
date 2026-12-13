@@ -1,10 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { $, Entry, isVideo, parentOf, samePath, setVideoExtensions, setWindowTitle, showToast, within } from "./common";
 import { AboutDialog } from "./about";
 import { Compare } from "./compare";
+import type { Edit } from "./edit";
 import { Editor } from "./editor";
 import { Exporter } from "./exporter";
 import { Gallery } from "./gallery";
@@ -196,12 +198,24 @@ const viewer = new Viewer({
   folders: () => library.toggleOpen(),
   trash: (path) => void trashFromViewer(path),
   reveal: (path) => void invoke("reveal", { path }),
-  export: (path) => void startExport([path], parentOf(path), null),
-  edit: (entry) => void editor.open(entry),
+  export: (path, edit) => startExport([path], parentOf(path), null, edit),
+  edit: (entry, edit) => void editor.open(entry, edit),
+  showing: () => editor.close(),
+  saved: () => panes.forEach((p) => void p.refreshQuiet()),
 });
-const editor = new Editor((entry, replaced) => {
-  viewer.showEdited(entry, replaced);
-  panes.forEach((p) => void p.refreshQuiet());
+const editor = new Editor((edit) => viewer.applyEdit(edit));
+
+/** Call before anything that replaces the viewed photo. False means changes still need a decision. */
+async function leaveViewer(): Promise<boolean> {
+  if (mode !== "viewer") return true;
+  if (editor.isOpen) {
+    showToast(t.edFinishFirst, 2400);
+    return false;
+  }
+  return viewer.leave();
+}
+void getCurrentWindow().onCloseRequested(async (event) => {
+  if (!(await leaveViewer())) event.preventDefault();
 });
 
 async function trashFromViewer(path: string): Promise<void> {
@@ -259,12 +273,12 @@ async function transferComparedImage(entry: Entry, transferMode: TransferMode): 
   if (typeof dest === "string") await transfer.start([entry.path], dest, transferMode);
 }
 const aboutDialog = new AboutDialog();
-const settingsDialog = new SettingsDialog((choice) => applyLanguage(choice));
+const settingsDialog = new SettingsDialog((choice) => void applyLanguage(choice));
 const RESTORE_KEY = "chojema-image-plus.restore";
 
 /** Redraws the interface in the new language, reopening the same folders afterwards. */
-function applyLanguage(choice: Language): void {
-  if (!syncLanguage(choice)) return;
+async function applyLanguage(choice: Language): Promise<void> {
+  if (!syncLanguage(choice) || !(await leaveViewer())) return;
   try {
     sessionStorage.setItem(RESTORE_KEY, JSON.stringify({
       folder: panes[0]?.folder ?? null,
@@ -291,14 +305,14 @@ const exporter = new Exporter(
   () => panes.forEach((p) => void p.refreshQuiet()),
 );
 
-function startExport(all: string[], folder: string | null, from: Gallery | null): void {
+async function startExport(all: string[], folder: string | null, from: Gallery | null, edit: Edit | null = null): Promise<boolean> {
   const paths = all.filter((p) => !isVideo(p));
   if (paths.length < all.length) showToast(t.videoNoExport, 2400);
-  if (!paths.length) return;
+  if (!paths.length) return false;
   const source = folder ?? (paths[0] ? parentOf(paths[0]) : null);
-  if (!source) return;
+  if (!source) return false;
   const other = panes.length > 1 ? (panes.find((p) => p !== (from ?? active()))?.folder ?? null) : null;
-  void exporter.start(paths, source, other);
+  return exporter.start(paths, source, other, edit);
 }
 const slideshowDialog = new SlideshowDialog();
 let modeBeforeSlideshow: Mode = "browser";
@@ -315,7 +329,7 @@ const slideshow = new Slideshow((last, openFolder) => {
 
 async function startSlideshow(folder: string | null): Promise<void> {
   const options = await slideshowDialog.ask(folder ?? active().folder);
-  if (!options) return;
+  if (!options || !(await leaveViewer())) return;
   modeBeforeSlideshow = mode === "compare" ? "browser" : mode;
   setMode("slideshow");
   const ok = await slideshow.start(options, (list) => active().sorted(list));
@@ -371,6 +385,7 @@ function toggleFavorite(): void {
 }
 
 async function navigate(path: string, focusPath?: string, pane: Gallery = active(), back = false): Promise<void> {
+  if (!(await leaveViewer())) return;
   if (mode !== "browser") setMode("browser");
   activate(panes.indexOf(pane));
   const ok = await loadPane(pane, path, focusPath, back);
@@ -401,6 +416,7 @@ async function back(): Promise<void> {
   if (leavingViewer) return;
   leavingViewer = true;
   try {
+    if (!(await leaveViewer())) return;
     if (viewer.isFullscreen) await viewer.toggleFullscreen(false);
     if (mode !== "viewer") return;
     const entry = viewer.current;
@@ -427,6 +443,7 @@ async function openPaths(paths: string[]): Promise<void> {
     return;
   }
   if (paths.length === 1 && samePath(listing.folder, paths[0])) return navigate(paths[0]);
+  if (!(await leaveViewer())) return;
 
   if (paths.length === 1 && listing.folder) {
     const file = listing.entries[listing.index].path;

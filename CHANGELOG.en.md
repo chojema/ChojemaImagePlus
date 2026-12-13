@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0
+
+- Save rotation and edits together from the image view. The Save button or Ctrl/⌘ + S lets you replace the original (it goes to the Trash) or save a copy.
+- The editor's Save button is now Apply. Check the result in the image view before saving; the file does not change until then. Rotation made in the image view carries over to the editor.
+- Add Save in another format and Revert buttons to the image view. Saving in another format includes rotation and edits. Export is now called Save in another format.
+- Ask whether to save when edits are unsaved and you move to another image, close the window, or quit the app. Rotation alone does not ask.
+
 ## 0.20.12
 
 - When macOS denies access to a Dropbox file during a move to Trash, the error dialog can open the system file picker. Select and open the failed file there, then retry moving it to the Trash.

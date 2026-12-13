@@ -24,7 +24,7 @@ A lightweight, fast image viewer for Windows and macOS.
   - Photo details: the right panel (below the image in a small window) shows file details, capture time, camera, lens, exposure, ISO and other main EXIF fields, plus GPS coordinates and altitude. Toggle it with the info button or I. Only information stored in the file is displayed.
 - **Videos**: videos appear in the list beside images, with a thumbnail and a play mark, and start playing when opened.
   - Play/pause (Space), skip 5 seconds (Shift + → / ←), mute (M), and the player bar for seeking and volume. Moving between files, move, copy, Trash and rename work as for images.
-  - Editing, export, side-by-side compare and slideshows apply to images only.
+  - Editing, saving in another format, side-by-side compare and slideshows apply to images only.
 - **Side-by-side compare**: select 2 to 4 thumbnails and click Compare or press C.
   - 2 images side by side or stacked, 3 in a row, 4 in a 2×2 grid
   - Keep zoom and position in step across panes (the same area is shown even at different resolutions); rotate or close each pane
@@ -44,8 +44,10 @@ A lightweight, fast image viewer for Windows and macOS.
 - **Right-click menu**: view, compare side by side, move or copy to another folder, show in Finder (File Explorer), move to Trash
 - **Slideshow** (S or the play button): choose the folder and whether to include subfolders, the order (list sort order / random), images smaller than the window (original size / enlarge) and larger (shrink / original size), the interval, what to show (current date and time, file name, position), looping, and full screen. Settings are remembered.
   Move the mouse or press Tab during playback to show Previous, Next, Pause/Resume, Go to image folder, Full screen, and Finish. The controls hide after inactivity and stay visible while paused or in use. Go to image folder ends the slideshow, opens the displayed image's containing folder, and selects that file.
-- **Image editing** (Edit button in the image view, E, or right-click): 90° rotation, horizontal and vertical flips, crop (free, original, 1:1, 4:3, 3:2, 16:9 and portrait ratios), resize (long side / percent), and a border with chosen width and color. Save as a copy (name_edit) or replace the original (the original goes to the Trash).
-- **Export to another format** (Ctrl/⌘ + E or right-click): JPEG, PNG, WebP, AVIF, HEIC (macOS), TIFF, BMP
+- **Image editing** (Edit button in the image view, E, or right-click): 90° rotation, horizontal and vertical flips, crop (free, original, 1:1, 4:3, 3:2, 16:9 and portrait ratios), resize (long side / percent), and a border with chosen width and color. Apply shows the result in the image view; the file does not change until you save.
+- **Saving changes** (Save button in the image view or Ctrl/⌘ + S): writes rotation and edits in one step. Replace the original (it goes to the Trash) or save a copy (name_edit). The Revert button discards the changes.
+  - Moving to another image or closing the window with unsaved changes asks whether to save them. Rotation alone does not ask.
+- **Save in another format** (button in the image view, Ctrl/⌘ + E, or right-click; includes changes made in the image view): JPEG, PNG, WebP, AVIF, HEIC (macOS), TIFF, BMP
   - Quality, size (original / long side / scale), photo information (keep / remove location only / remove all), background for transparent areas
   - Destination (subfolder of the source folder / same folder / other pane / another folder) and text added to file names
   - Photo orientation is applied to the pixels and the originals are never changed; you are asked about name conflicts.
@@ -102,7 +104,7 @@ The installers are not code-signed yet, so a warning may appear the first time y
 | Undo the last move or copy | Ctrl (⌘) + Z |
 | Move selected images to the Trash | Delete, ⌘ + Backspace (macOS) |
 | Slideshow | S |
-| Export selected images to another format | Ctrl (⌘) + E |
+| Save selected images in another format | Ctrl (⌘) + E |
 | Parent folder | Backspace, Alt + ↑ |
 | Previously visited folder | Alt + ←, ⌘ + [ (macOS) |
 | Refresh | F5 |
@@ -115,7 +117,8 @@ The installers are not code-signed yet, so a warning may appear the first time y
 |---|---|
 | Back to list | Esc |
 | Move the current image to the Trash | Delete, ⌘ + Backspace (macOS) |
-| Edit the image (while editing: R / L rotate, Enter save, Esc cancel) | E |
+| Edit the image (while editing: R / L rotate, Enter apply, Esc cancel) | E |
+| Save changes / save in another format | Ctrl (⌘) + S / Ctrl (⌘) + E |
 | Toggle photo details | I |
 | Next / previous image | → ↓ PageDown Space / ← ↑ PageUp Backspace |
 | Video play/pause / skip 5 seconds / mute | Space / Shift + → ← / M |

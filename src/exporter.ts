@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { $, isWindows, showToast } from "./common";
+import type { Edit } from "./edit";
 import { errorText, t } from "./i18n";
 import { ask } from "./modal";
 import { saveSettings, settings, Settings } from "./settings";
@@ -40,13 +41,14 @@ function stem(name: string): string {
 
 const EXT: Record<string, string> = { jpeg: "jpg", png: "png", webp: "webp", avif: "avif", heic: "heic", tiff: "tif", bmp: "bmp" };
 
-/** "Export to another format": options dialog, conflict prompts, progress. */
+/** "Save in another format": options dialog, conflict prompts, progress. */
 export class Exporter {
   private readonly root = $("ex-dialog");
   private custom = "";
   private sources: string[] = [];
   private folder = "";
   private otherPane: string | null = null;
+  private edit: Edit | null = null;
   private resolve: ((go: boolean) => void) | null = null;
   private busy = false;
 
@@ -127,16 +129,20 @@ export class Exporter {
     $<HTMLButtonElement>("ex-start").disabled = !dest || (format === "heic" && isWindows);
   }
 
-  /** Opens the dialog for `sources` from `folder`; `otherPane` is the dual-pane destination, if any. */
-  async start(sources: string[], folder: string, otherPane: string | null): Promise<void> {
-    if (this.busy) return;
+  /**
+   * Opens the dialog for `sources` from `folder`; `otherPane` is the dual-pane destination, if any,
+   * and `edit` the viewer's unsaved changes. Returns whether every file was written.
+   */
+  async start(sources: string[], folder: string, otherPane: string | null, edit: Edit | null = null): Promise<boolean> {
+    if (this.busy) return false;
     if (!sources.length) {
       showToast(t.exNeed);
-      return;
+      return false;
     }
     this.sources = sources;
     this.folder = folder;
     this.otherPane = otherPane;
+    this.edit = edit;
     this.custom = settings.exCustom;
     $("ex-title").textContent = t.exTitle(sources.length);
     $<HTMLSelectElement>("ex-format").value = isWindows && settings.exFormat === "heic" ? "jpeg" : settings.exFormat;
@@ -153,7 +159,7 @@ export class Exporter {
     this.root.hidden = false;
     $("ex-start").focus();
     const go = await new Promise<boolean>((resolve) => (this.resolve = resolve));
-    if (go) await this.run();
+    return go && (await this.run());
   }
 
   private finish(go: boolean): void {
@@ -163,11 +169,11 @@ export class Exporter {
     this.resolve = null;
   }
 
-  private async run(): Promise<void> {
+  private async run(): Promise<boolean> {
     const dest = this.destination();
     if (!dest) {
       showToast(t.exNoPane);
-      return;
+      return false;
     }
     const num = (id: string, min: number, max: number, fallback: number) =>
       Math.min(max, Math.max(min, Math.round(Number($<HTMLInputElement>(id).value) || fallback)));
@@ -201,6 +207,7 @@ export class Exporter {
       metadata: settings.exMeta,
       background,
       suffix: settings.exSuffix,
+      edit: this.edit,
     };
 
     let plan: Planned[];
@@ -208,7 +215,7 @@ export class Exporter {
       plan = await invoke<Planned[]>("export_plan", { sources: this.sources, dest, options });
     } catch (err) {
       showToast(err === "protected_dest" ? t.protectedDest : err === "heic_unsupported" ? t.exHeicMac : errorText(err));
-      return;
+      return false;
     }
 
     const jobs: { src: string; resolution: Resolution | null }[] = [];
@@ -241,7 +248,7 @@ export class Exporter {
           ],
           cancel: "cancel",
         });
-        if (a.choice === "cancel") return;
+        if (a.choice === "cancel") return false;
         resolution = a.choice as Resolution;
         if (a.checked) forAll = resolution;
       }
@@ -256,7 +263,7 @@ export class Exporter {
       outcome = await invoke<Outcome>("export_run", { dest, options, jobs });
     } catch (err) {
       showToast(errorText(err));
-      return;
+      return false;
     } finally {
       clearTimeout(timer);
       panel.hidden = true;
@@ -268,5 +275,6 @@ export class Exporter {
     if (outcome.cancelled) parts.push(t.cancelledRest);
     showToast(parts.join(" · "), 3000);
     if (outcome.failed.length) await this.report(outcome.failed);
+    return outcome.done.length === this.sources.length;
   }
 }

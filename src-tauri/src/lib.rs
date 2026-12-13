@@ -463,8 +463,18 @@ pub fn run() {
         .manage(TransferCancel::default())
         .manage(AboutItem::default())
         .on_menu_event(|app, event| {
-            if event.id().as_ref() == "about" {
-                let _ = app.emit("show-about", ());
+            match event.id().as_ref() {
+                "about" => {
+                    let _ = app.emit("show-about", ());
+                }
+                // Closing the window lets the page ask about unsaved changes; the app exits with it.
+                "quit" => match app.get_webview_window("main") {
+                    Some(window) => {
+                        let _ = window.close();
+                    }
+                    None => app.exit(0),
+                },
+                _ => {}
             }
         })
         .register_asynchronous_uri_scheme_protocol("img", |_ctx, request, responder| {
@@ -497,6 +507,9 @@ pub fn run() {
                     app_menu.remove_at(0)?;
                     let about = MenuItem::with_id(handle, "about", "About Chojema Image+", true, None::<&str>)?;
                     app_menu.prepend(&about)?;
+                    // The system Quit item ends the app without a close request.
+                    app_menu.remove_at(app_menu.items()?.len() - 1)?;
+                    app_menu.append(&MenuItem::with_id(handle, "quit", "Quit Chojema Image+", true, Some("Cmd+Q"))?)?;
                     *app.state::<AboutItem>().0.lock().unwrap() = Some(about);
                 }
                 app.set_menu(menu)?;

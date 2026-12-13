@@ -21,7 +21,8 @@ export class View {
 
   constructor(
     private readonly stage: HTMLElement,
-    private readonly img: HTMLImageElement,
+    /** The element shown; the viewer swaps in a canvas for an edited image. */
+    public img: HTMLElement,
   ) {}
 
   reset(width: number, height: number): void {

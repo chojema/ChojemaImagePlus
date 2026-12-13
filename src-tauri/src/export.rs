@@ -83,6 +83,8 @@ pub struct Options {
     pub metadata: MetaMode,
     pub background: [u8; 3],
     pub suffix: String,
+    /// Unsaved changes made in the viewer, applied before everything else.
+    pub edit: Option<crate::edit::Edit>,
 }
 
 #[derive(Serialize)]
@@ -305,7 +307,11 @@ fn tiff_to_heic(_tiff: &[u8], _quality: u8) -> io::Result<Vec<u8>> {
 
 /// Produces the exported file's bytes.
 pub fn render(src: &Path, options: &Options) -> io::Result<Vec<u8>> {
-    let mut img = resize(load(src)?, &options.resize);
+    let mut img = load(src)?;
+    if let Some(edit) = &options.edit {
+        img = crate::edit::apply(img, edit);
+    }
+    img = resize(img, &options.resize);
     if !options.format.keeps_alpha() {
         img = flatten(img, options.background);
     }
@@ -393,6 +399,7 @@ mod tests {
             metadata: MetaMode::Keep,
             background: [255, 255, 255],
             suffix: "_out".into(),
+            edit: None,
         }
     }
 
@@ -425,6 +432,22 @@ mod tests {
         assert_eq!(out.done.len(), 1);
         assert!(base.join("out").join("source_out.jpg").exists());
         let _ = fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn applies_viewer_changes_before_the_export_size() {
+        let src = std::env::temp_dir().join(format!("image-plus-export-edit-{}.png", std::process::id()));
+        RgbaImage::from_pixel(40, 20, Rgba([255, 0, 0, 255])).save(&src).unwrap();
+        let mut o = options(Format::Png);
+        o.resize = Resize::Percent(50);
+        // The form the page sends.
+        o.edit = serde_json::from_str(
+            r#"{"rotate":90,"flip_h":false,"flip_v":false,"crop":[0,0,1,0.5],"resize":{"mode":"none"},"border":0,"border_color":[0,0,0]}"#,
+        )
+        .unwrap();
+        let out = image::load_from_memory(&render(&src, &o).unwrap()).unwrap();
+        let _ = fs::remove_file(&src);
+        assert_eq!((out.width(), out.height()), (10, 10));
     }
 
     #[test]

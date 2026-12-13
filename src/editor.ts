@@ -1,5 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
 import { $, Entry, showToast } from "./common";
+import { altersPicture, Edit, outputSize } from "./edit";
 import { t } from "./i18n";
 import { saveSettings, settings, Settings } from "./settings";
 import { imageSrc } from "./viewer";
@@ -35,10 +35,13 @@ function hexToRgb(hex: string): [number, number, number] {
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) || 0) as [number, number, number];
 }
 
+function rgbToHex(rgb: number[]): string {
+  return `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
 /**
  * Edits the image shown in the viewer: quarter-turn rotation, flips, crop, resize and a border.
- * The canvas previews exactly what the backend will write, in the same order
- * (rotate → flip → crop → resize → border).
+ * Applying hands the edit back to the viewer, which shows it and saves it on request.
  */
 export class Editor {
   private readonly root = $("editor");
@@ -47,7 +50,7 @@ export class Editor {
   private readonly ctx = this.canvas.getContext("2d")!;
   private readonly ratio = $<HTMLSelectElement>("ed-ratio");
   private readonly result = $("ed-result");
-  private readonly saveButton = $<HTMLButtonElement>("ed-save");
+  private readonly applyButton = $<HTMLButtonElement>("ed-apply");
   private img = new Image();
   private entry: Entry | null = null;
   private rotate = 0;
@@ -59,10 +62,8 @@ export class Editor {
   /** The rotated and flipped image pre-scaled to the display size, redrawn only when the layout changes. */
   private base: HTMLCanvasElement | null = null;
   private drag: Drag | null = null;
-  private busy = false;
-  private canOverwrite = true;
 
-  constructor(private readonly saved: (entry: Entry, replaced: boolean) => void) {
+  constructor(private readonly applied: (edit: Edit) => void) {
     for (const el of this.root.querySelectorAll<HTMLElement>("[data-t]")) {
       el.textContent = String((t as Record<string, unknown>)[el.dataset.t!] ?? "");
     }
@@ -70,7 +71,7 @@ export class Editor {
     $("ed-crop-reset").textContent = t.edCropReset;
     $("ed-reset").textContent = t.edReset;
     $("ed-cancel").textContent = t.cancel;
-    this.saveButton.textContent = t.edSaveButton;
+    this.applyButton.textContent = t.edApply;
     const ratioLabel: Record<string, string> = { free: t.edRatioFree, original: t.edRatioOriginal };
     for (const r of RATIOS) this.ratio.append(new Option(ratioLabel[r] ?? r, r));
 
@@ -99,7 +100,7 @@ export class Editor {
     });
     $("ed-reset").addEventListener("click", () => this.reset());
     $("ed-cancel").addEventListener("click", () => this.close());
-    this.saveButton.addEventListener("click", () => void this.save());
+    this.applyButton.addEventListener("click", () => this.apply());
     for (const el of this.root.querySelectorAll<HTMLInputElement>(".ed-panel input")) {
       el.addEventListener("input", () => this.readOptions());
       el.addEventListener("change", () => this.readOptions());
@@ -112,8 +113,8 @@ export class Editor {
     return !this.root.hidden;
   }
 
-  /** Opens on `entry`; it must already be loaded in the viewer. */
-  async open(entry: Entry): Promise<void> {
+  /** Opens on `entry`, already loaded in the viewer, continuing from the changes made there. */
+  async open(entry: Entry, edit: Edit | null): Promise<void> {
     this.entry = entry;
     const img = new Image();
     img.decoding = "async";
@@ -126,16 +127,24 @@ export class Editor {
     }
     if (this.entry !== entry) return;
     this.img = img;
-    this.canOverwrite = await invoke<boolean>("edit_can_overwrite", { path: entry.path }).catch(() => false);
+    if (edit && altersPicture(edit)) {
+      const { resize, border, border_color } = edit;
+      saveSettings({
+        edResize: resize.mode,
+        ...(resize.mode === "long" ? { edLong: resize.value } : resize.mode === "percent" ? { edPercent: resize.value } : {}),
+        edBorder: border,
+        ...(border ? { edBorderColor: rgbToHex(border_color) } : {}),
+      });
+    }
     this.applySettings();
     this.root.hidden = false;
     document.body.classList.add("editing");
-    this.reset();
-    this.saveButton.focus();
+    if (edit) this.load(edit);
+    else this.reset();
+    this.applyButton.focus();
   }
 
   close(): void {
-    if (this.busy) return;
     this.root.hidden = true;
     document.body.classList.remove("editing");
     this.entry = null;
@@ -153,7 +162,7 @@ export class Editor {
     }
     if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement) && !(e.target instanceof HTMLSelectElement)) {
       e.preventDefault();
-      void this.save();
+      this.apply();
       return;
     }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -193,6 +202,24 @@ export class Editor {
     this.layout();
   }
 
+  /** Starts from an earlier edit instead of the untouched image. */
+  private load(edit: Edit): void {
+    this.rotate = edit.rotate;
+    this.flipH = edit.flip_h;
+    this.flipV = edit.flip_v;
+    this.crop = this.full();
+    if (altersPicture(edit)) {
+      const { w, h } = this.size;
+      if (edit.crop) this.crop = { x: edit.crop[0] * w, y: edit.crop[1] * h, w: edit.crop[2] * w, h: edit.crop[3] * h };
+      // Keep the area as it was when the remembered ratio belongs to another picture.
+      const r = this.wantedRatio();
+      if (r && Math.abs(this.crop.w / this.crop.h / r - 1) > 0.01) this.ratio.value = "free";
+    } else {
+      this.fitRatio();
+    }
+    this.layout();
+  }
+
   private applySettings(): void {
     this.ratio.value = RATIOS.includes(settings.edRatio) ? settings.edRatio : "free";
     this.pick("ed-resize", settings.edResize);
@@ -200,10 +227,6 @@ export class Editor {
     $<HTMLInputElement>("ed-percent").value = String(settings.edPercent);
     $<HTMLInputElement>("ed-border").value = String(settings.edBorder);
     $<HTMLInputElement>("ed-border-color").value = settings.edBorderColor;
-    const overwrite = $<HTMLInputElement>("ed-save-overwrite-input");
-    overwrite.disabled = !this.canOverwrite;
-    this.pick("ed-save", this.canOverwrite ? settings.edSave : "copy");
-    $("ed-no-overwrite").hidden = this.canOverwrite;
   }
 
   private radio(name: string): string {
@@ -219,15 +242,13 @@ export class Editor {
       const v = Math.round(Number($<HTMLInputElement>(id).value));
       return Number.isFinite(v) && v >= lo ? Math.min(v, hi) : fallback;
     };
-    const next: Partial<Settings> = {
+    saveSettings({
       edResize: (this.radio("ed-resize") || "none") as Settings["edResize"],
       edLong: num("ed-long", 16, 20000, settings.edLong),
       edPercent: num("ed-percent", 1, 1000, settings.edPercent),
       edBorder: num("ed-border", 0, 2000, 0),
       edBorderColor: $<HTMLInputElement>("ed-border-color").value || "#ffffff",
-    };
-    if (this.canOverwrite) next.edSave = (this.radio("ed-save") || "copy") as Settings["edSave"];
-    saveSettings(next);
+    });
     this.draw();
   }
 
@@ -290,19 +311,34 @@ export class Editor {
     this.layout();
   }
 
-  /** Pixel size after crop and resize, before the border. */
-  private outputSize(): { w: number; h: number } {
-    let w = Math.max(1, Math.round(this.crop.w));
-    let h = Math.max(1, Math.round(this.crop.h));
-    const long = Math.max(w, h);
-    let r = 1;
-    if (settings.edResize === "long" && settings.edLong > 0 && long > settings.edLong) r = settings.edLong / long;
-    if (settings.edResize === "percent" && settings.edPercent > 0 && settings.edPercent !== 100) r = settings.edPercent / 100;
-    if (r !== 1) {
-      w = Math.max(1, Math.round(w * r));
-      h = Math.max(1, Math.round(h * r));
-    }
-    return { w, h };
+  /** The changes as chosen so far. */
+  private edit(): Edit {
+    const { w: W, h: H } = this.size;
+    const c = this.crop;
+    const whole = c.x <= 0.5 && c.y <= 0.5 && c.w >= W - 0.5 && c.h >= H - 0.5;
+    const long = Math.round(Math.max(c.w, c.h));
+    return {
+      rotate: this.rotate,
+      flip_h: this.flipH,
+      flip_v: this.flipV,
+      crop: whole ? null : [c.x / W, c.y / H, c.w / W, c.h / H],
+      // A resize that would keep the size is no change.
+      resize:
+        settings.edResize === "long" && long > settings.edLong
+          ? { mode: "long", value: settings.edLong }
+          : settings.edResize === "percent" && settings.edPercent !== 100
+            ? { mode: "percent", value: settings.edPercent }
+            : { mode: "none" },
+      border: settings.edBorder,
+      border_color: hexToRgb(settings.edBorderColor),
+    };
+  }
+
+  private apply(): void {
+    this.readOptions();
+    const edit = this.edit();
+    this.close();
+    this.applied(edit);
   }
 
   // --- drawing ----------------------------------------------------------------------------
@@ -364,7 +400,7 @@ export class Editor {
     }
 
     // Border preview at the scale it will have once the crop is resized.
-    const out = this.outputSize();
+    const out = outputSize(this.img.naturalWidth, this.img.naturalHeight, this.edit());
     const border = settings.edBorder;
     if (border > 0) {
       const t = (border * c.w) / out.w;
@@ -405,7 +441,7 @@ export class Editor {
       ctx.fillRect(hx - s / 2, hy - s / 2, s, s);
     }
 
-    this.result.textContent = this.busy ? t.edSaving : t.edResult(out.w + border * 2, out.h + border * 2);
+    this.result.textContent = t.edResult(out.w + border * 2, out.h + border * 2);
   }
 
   // --- pointer ----------------------------------------------------------------------------
@@ -582,50 +618,5 @@ export class Editor {
       x = cx - w / 2;
     }
     this.crop = { x, y: dy > 0 ? ay : ay - h, w, h };
-  }
-
-  // --- saving -----------------------------------------------------------------------------
-
-  private async save(): Promise<void> {
-    const entry = this.entry;
-    if (!entry || this.busy) return;
-    this.readOptions();
-    const { w: W, h: H } = this.size;
-    const c = this.crop;
-    const whole = c.x <= 0.5 && c.y <= 0.5 && c.w >= W - 0.5 && c.h >= H - 0.5;
-    const edit = {
-      rotate: this.rotate,
-      flip_h: this.flipH,
-      flip_v: this.flipV,
-      crop: whole ? null : [c.x / W, c.y / H, c.w / W, c.h / H],
-      resize:
-        settings.edResize === "long"
-          ? { mode: "long", value: settings.edLong }
-          : settings.edResize === "percent"
-            ? { mode: "percent", value: settings.edPercent }
-            : { mode: "none" },
-      border: settings.edBorder,
-      border_color: hexToRgb(settings.edBorderColor),
-    };
-    const mode = this.canOverwrite && this.radio("ed-save") === "overwrite" ? "overwrite" : "copy";
-    this.busy = true;
-    this.root.classList.add("busy");
-    this.draw();
-    try {
-      const out = await invoke<Entry>("edit_save", { src: entry.path, edit, mode });
-      this.busy = false;
-      this.root.classList.remove("busy");
-      this.close();
-      showToast(t.edSaved(out.name), 3000);
-      this.saved(out, mode === "overwrite");
-    } catch (err) {
-      this.busy = false;
-      this.root.classList.remove("busy");
-      this.draw();
-      const code = String(err);
-      const reason =
-        code === "edit_format" ? t.edFormat : code.startsWith("other:") ? code.slice(6) : (t.failReason[code] ?? code);
-      showToast(t.edFailed(reason), 5000);
-    }
   }
 }

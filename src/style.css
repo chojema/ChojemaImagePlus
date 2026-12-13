@@ -2190,8 +2190,7 @@ body:not(.mode-slideshow) #slideshow {
   background: var(--stage);
 }
 
-#editor[hidden],
-#ed-no-overwrite[hidden] {
+#editor[hidden] {
   display: none;
 }
 
@@ -2360,12 +2359,6 @@ body:not(.mode-slideshow) #slideshow {
 
 .ed-spacer {
   flex: 1;
-}
-
-#editor.busy .ed-panel button,
-#editor.busy #ed-canvas {
-  pointer-events: none;
-  opacity: 0.6;
 }
 
 @media (max-width: 760px) {

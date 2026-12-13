@@ -1,8 +1,11 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { $, Entry, formatDuration, formatSize, isFullscreen, isVideo, isWindows, setWindowTitle, showToast, toggleFullscreen } from "./common";
+import { altersPicture, Edit, NO_EDIT, renderEdit, turn } from "./edit";
 import { t } from "./i18n";
 import { showMenu } from "./menu";
+import { ask } from "./modal";
+import { saveSettings, settings } from "./settings";
 import { View } from "./view";
 import { PhotoDetails } from "./photo-info";
 
@@ -11,7 +14,7 @@ const ZOOM_STEP = 1.25;
 const SEEK_STEP = 5;
 const HOLD_DELAY = 150;
 /** Toolbar actions that only apply to still images. */
-const IMAGE_ONLY = ["zoom-out", "toggle-zoom", "zoom-in", "fit", "rotate-left", "rotate-right", "edit"];
+const IMAGE_ONLY = ["zoom-out", "toggle-zoom", "zoom-in", "fit", "rotate-left", "rotate-right", "edit", "export"];
 
 // Physical key codes keep shortcuts working when a non-Latin input method is active.
 const keymap: Record<string, string> = {
@@ -55,6 +58,7 @@ export class Viewer {
 
   private readonly stage = $<HTMLElement>("stage");
   private readonly img = $<HTMLImageElement>("image");
+  private readonly edited = $<HTMLCanvasElement>("edited");
   private readonly video = $<HTMLVideoElement>("video");
   private videoInfo: { width: number; height: number; duration: number } | null = null;
   private readonly message = $<HTMLElement>("message");
@@ -67,6 +71,11 @@ export class Viewer {
   private readonly appWindow = getCurrentWindow();
   private readonly preloaded = new Map<string, HTMLImageElement>();
   private loadToken = 0;
+  /** Changes shown on the stage but not written to the photo; replaced, never modified. */
+  private edit: Edit | null = null;
+  /** Whether leaving the photo should ask first. */
+  private unsaved = false;
+  private saving = false;
   private wheelAccum = 0;
   private wheelLock = 0;
   private drag: { id: number; x: number; y: number } | null = null;
@@ -74,14 +83,18 @@ export class Viewer {
 
   readonly actions: Record<string, () => void>;
 
-  constructor(hooks: {
+  constructor(private readonly hooks: {
     back: () => void;
     favorite: () => void;
     folders: () => void;
     trash: (path: string) => void;
     reveal: (path: string) => void;
-    export: (path: string) => void;
-    edit: (entry: Entry) => void;
+    /** Resolves to whether the file was written. */
+    export: (path: string, edit: Edit | null) => Promise<boolean>;
+    edit: (entry: Entry, edit: Edit | null) => void;
+    /** Another photo is about to be shown. */
+    showing: () => void;
+    saved: () => void;
   }) {
     const v = this.view;
     const loaded = (fn: () => void) => () => {
@@ -93,29 +106,32 @@ export class Viewer {
     this.actions = {
       prev: () => this.go(-1),
       next: () => this.go(1),
-      first: () => this.show(0),
-      last: () => this.show(this.entries.length - 1),
+      first: () => void this.moveTo(0),
+      last: () => void this.moveTo(this.entries.length - 1),
       "zoom-in": loaded(() => v.zoomBy(ZOOM_STEP)),
       "zoom-out": loaded(() => v.zoomBy(1 / ZOOM_STEP)),
       "toggle-zoom": () => this.toggleZoom(),
       actual: loaded(() => v.zoomTo(1)),
       fit: loaded(() => v.fit()),
-      "rotate-left": loaded(() => v.rotate(-90)),
-      "rotate-right": loaded(() => v.rotate(90)),
+      "rotate-left": loaded(() => this.rotate(false)),
+      "rotate-right": loaded(() => this.rotate(true)),
       fullscreen: () => void this.toggleFullscreen(),
       back: hooks.back,
       favorite: hooks.favorite,
       folders: hooks.folders,
       details: () => this.details.toggle(),
       trash: () => {
-        if (this.current) hooks.trash(this.current.path);
+        if (this.current && !this.saving) hooks.trash(this.current.path);
       },
-      export: () => {
-        if (this.current) hooks.export(this.current.path);
+      export: () => void this.export(),
+      save: () => void this.save(),
+      revert: () => {
+        if (this.edit && !this.saving) this.show(this.index);
       },
       edit: () => {
         if (this.showingVideo) showToast(t.videoNoEdit);
-        else if (this.current && v.loaded) hooks.edit(this.current);
+        else if (this.saving) return;
+        else if (this.current && v.loaded) hooks.edit(this.current, this.edit);
         else showToast(t.edNotReady);
       },
       "play-pause": () => {
@@ -135,6 +151,9 @@ export class Viewer {
       "rotate-left": t.rotateLeft,
       "rotate-right": t.rotateRight,
       edit: t.edit,
+      revert: t.revert,
+      save: t.save,
+      export: t.saveAs,
       fullscreen: t.fullscreen,
       back: t.back,
       favorite: t.favoriteToggle,
@@ -158,13 +177,13 @@ export class Viewer {
         { label: t.menuReveal, run: () => hooks.reveal(entry.path) },
         ...(image
           ? [
-              { label: t.menuExport, run: () => hooks.export(entry.path) },
+              { label: t.menuExport, run: () => this.actions.export() },
               { label: t.edTitle, run: () => this.actions.edit() },
             ]
           : [{ label: t.playPause, run: () => this.actions["play-pause"]() }]),
         { label: t.photoDetails, run: () => this.actions.details() },
         "separator",
-        { label: t.menuTrash, run: () => hooks.trash(entry.path), danger: true },
+        { label: t.menuTrash, run: () => this.actions.trash(), danger: true },
       ]);
     });
 
@@ -207,6 +226,96 @@ export class Viewer {
     this.show(index);
   }
 
+  /** Shows the result of the editor; it stays unsaved until the user saves it. */
+  applyEdit(edit: Edit): void {
+    this.setEdit(edit);
+    if (!this.edit) {
+      this.show(this.index);
+      return;
+    }
+    const { w, h } = renderEdit(this.img, this.edit, this.edited);
+    this.img.classList.remove("visible");
+    this.edited.classList.add("visible");
+    this.view.img = this.edited;
+    this.view.reset(w, h);
+    this.updateInfo();
+  }
+
+  private setEdit(edit: Edit | null): void {
+    this.edit = edit && (edit.rotate || altersPicture(edit)) ? edit : null;
+    // Turning a photo just to look at it is not worth a question.
+    this.unsaved = !!this.edit && altersPicture(this.edit);
+    for (const action of ["save", "revert"]) {
+      this.bar.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!.disabled = !this.edit;
+    }
+  }
+
+  private rotate(clockwise: boolean): void {
+    if (this.saving) return;
+    this.setEdit(turn(this.edit ?? NO_EDIT, clockwise));
+    this.view.rotate(clockwise ? 90 : -90);
+  }
+
+  private async export(): Promise<void> {
+    const entry = this.current;
+    const edit = this.edit;
+    if (!entry || this.saving) return;
+    // The changes are in a file now, so leaving needs no question unless more were made meanwhile.
+    if ((await this.hooks.export(entry.path, edit)) && this.edit === edit) this.unsaved = false;
+  }
+
+  /** Call before leaving the photo: offers to save changes. False means stay. */
+  async leave(): Promise<boolean> {
+    if (this.saving) return false;
+    return !this.unsaved || this.save(true);
+  }
+
+  /** Asks how to save the changes and writes them. Returns whether the photo may be left. */
+  private async save(leaving = false): Promise<boolean> {
+    const entry = this.current;
+    const edit = this.edit;
+    if (!entry || !edit || this.saving) return false;
+    this.saving = true;
+    try {
+      const canOverwrite = await invoke<boolean>("edit_can_overwrite", { path: entry.path }).catch(() => false);
+      const usual = canOverwrite ? settings.edSave : "copy";
+      const { choice } = await ask({
+        title: t.saveTitle(entry.name),
+        message: canOverwrite ? t.saveMessage : t.edNoOverwrite,
+        choices: [
+          ...(canOverwrite ? [{ id: "overwrite", label: t.saveOverwrite, primary: usual === "overwrite" }] : []),
+          { id: "copy", label: t.saveCopy, primary: usual === "copy" },
+          ...(leaving ? [{ id: "discard", label: t.saveDiscard }] : []),
+          { id: "cancel", label: t.cancel },
+        ],
+        cancel: "cancel",
+      });
+      if (choice === "cancel") return false;
+      if (choice === "discard") {
+        this.unsaved = false;
+        return true;
+      }
+      const replace = choice === "overwrite";
+      if (canOverwrite) saveSettings({ edSave: replace ? "overwrite" : "copy" });
+      showToast(t.edSaving, 600_000);
+      const out = await invoke<Entry>("edit_save", { src: entry.path, edit, mode: choice });
+      showToast(t.edSaved(out.name), 3000);
+      this.unsaved = false;
+      // A replaced original must reload, or saving again would apply the changes twice.
+      if (replace || !leaving) this.showEdited(out, replace);
+      this.hooks.saved();
+      return true;
+    } catch (err) {
+      const code = String(err);
+      const reason =
+        code === "edit_format" ? t.edFormat : code.startsWith("other:") ? code.slice(6) : (t.failReason[code] ?? code);
+      showToast(t.edFailed(reason), 5000);
+      return false;
+    } finally {
+      this.saving = false;
+    }
+  }
+
   /** Shows an edited image: a saved copy is added after the current one, a replaced original reloads. */
   showEdited(entry: Entry, replaced: boolean): void {
     if (replaced) {
@@ -225,6 +334,7 @@ export class Viewer {
   remove(path: string): boolean {
     const i = this.entries.findIndex((e) => e.path === path);
     if (i < 0) return this.entries.length > 0;
+    if (i === this.index) this.setEdit(null);
     this.entries = this.entries.filter((_, j) => j !== i);
     if (!this.entries.length) return false;
     this.show(Math.min(i, this.entries.length - 1));
@@ -234,11 +344,20 @@ export class Viewer {
   /** Releases the displayed image when returning to the list. */
   close(): void {
     this.loadToken++;
+    this.clearEdit();
     this.stopVideo();
     this.img.removeAttribute("src");
     this.img.classList.remove("visible");
     this.preloaded.clear();
     this.details.clear();
+  }
+
+  private clearEdit(): void {
+    this.setEdit(null);
+    this.view.img = this.img;
+    this.edited.classList.remove("visible");
+    // Frees the preview's memory.
+    this.edited.width = this.edited.height = 0;
   }
 
   handleKey(e: KeyboardEvent): boolean {
@@ -252,6 +371,11 @@ export class Viewer {
     if ((e.ctrlKey || e.metaKey) && e.code === "KeyE") {
       e.preventDefault();
       this.actions.export();
+      return true;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.code === "KeyS") {
+      e.preventDefault();
+      this.actions.save();
       return true;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
@@ -334,8 +458,10 @@ export class Viewer {
 
   show(i: number): void {
     if (i < 0 || i >= this.entries.length) return;
+    this.hooks.showing();
     this.index = i;
     this.endHold();
+    this.clearEdit();
     const entry = this.entries[i];
     const token = ++this.loadToken;
     const v = this.view;
@@ -417,7 +543,11 @@ export class Viewer {
     const next = this.index + delta;
     if (next < 0) return showToast(t.first);
     if (next >= this.entries.length) return showToast(t.last);
-    this.show(next);
+    void this.moveTo(next);
+  }
+
+  private async moveTo(i: number): Promise<void> {
+    if (await this.leave()) this.show(i);
   }
 
   private toggleZoom(cx?: number, cy?: number): void {
