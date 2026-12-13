@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.1
+
+- When you return to the gallery from the image view, compare, or a slideshow, the folder list expands and scrolls so the current folder is always in sight.
+- Fix the folder list sometimes highlighting the previous folder after switching folders quickly.
+
 ## 0.21.0
 
 - Save rotation and edits together from the image view. The Save button or Ctrl/⌘ + S lets you replace the original (it goes to the Trash) or save a copy.

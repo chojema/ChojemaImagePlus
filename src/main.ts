@@ -356,6 +356,8 @@ function setMode(next: Mode): void {
     if (previous !== "browser") panes.forEach((p) => p.resume());
     library.close();
     const folder = active().folder;
+    // The hidden sidebar could not scroll, and the branch may have been closed before.
+    if (folder && previous !== "browser") void tree.reveal(folder);
     setTitle(folder ? `${folderName(folder)} - ${APP_NAME}` : APP_NAME);
     active().focusGrid();
   }

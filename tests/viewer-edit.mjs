@@ -56,7 +56,8 @@ async function flow(engine) {
             browse: { folders: [], images: [entry("A.png"), entry("B.png"), entry("C.png")] },
             settings_get: { startup: "last", mainFolder: "/Photos" },
             image_extensions: ["png"], video_extensions: [], take_launch_paths: [], edit_can_overwrite: true,
-            library_get: { favorites: [], recent: [] }, folder_roots: { drives: [], places: [] },
+            library_get: { favorites: [], recent: [] }, folder_roots: { drives: [{ path: "/", name: "Disk", has_children: true }], places: [] },
+            folder_children: [...Array.from({ length: 60 }, (_, i) => `Folder ${i}`), "Photos"].map((n) => ({ path: `/${n}`, name: n, has_children: false })),
           })[command];
         },
       };
@@ -181,6 +182,26 @@ async function flow(engine) {
     await action(page, "revert").click();
     await page.locator("#image.visible").waitFor();
     assert.equal(await page.locator("#edited.visible").count(), 0);
+
+    // Back in the gallery the folder is in sight, even if its branch was closed or scrolled away.
+    const folderInSight = () => page.waitForFunction(() => {
+      const row = document.querySelector("#tree .node.active > .row");
+      const area = document.querySelector(".side-scroll").getBoundingClientRect();
+      const r = row?.getBoundingClientRect();
+      return r && r.height > 0 && row.title === "/Photos" && r.top >= area.top && r.bottom <= area.bottom + 1;
+    });
+    await page.keyboard.press("Escape");
+    await folderInSight();
+    for (const hide of [
+      () => page.locator("#tree .twisty").first().click(),
+      () => page.locator(".side-scroll").evaluate((el) => (el.scrollTop = 0)),
+    ]) {
+      await page.locator(".side-scroll").evaluate((el) => (el.scrollTop = 0));
+      await hide();
+      await open();
+      await page.keyboard.press("Escape");
+      await folderInSight();
+    }
 
     // With nothing unsaved the window closes.
     await page.evaluate(() => window.fire("tauri://close-requested"));

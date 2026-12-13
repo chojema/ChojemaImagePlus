@@ -186,7 +186,8 @@ export class FolderTree {
       if (!next) break;
       item = next;
     }
-    this.highlight(path);
+    // Another folder may have been revealed while this one was still listing.
+    if (this.active === path) this.highlight(path);
   }
 
   private highlight(path: string): void {
