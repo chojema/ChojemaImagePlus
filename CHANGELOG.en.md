@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.0
+
+- Add a View in Google Maps button to the location section of photo details. It appears only for photos with coordinates, and opens them in the default browser only when you click it.
+
 ## 0.22.0
 
 - Update from inside the app. Check for updates in the About window shows the new version and its changes; if you choose, the app downloads it, installs it, and reopens. Install this version by hand; later versions can be installed from the app.

@@ -52,6 +52,12 @@ pub fn read(path: &Path) -> Result<PhotoInfo, String> {
     }).unwrap_or_default())
 }
 
+/// Google Maps address for a photo's coordinates.
+pub fn map_url(latitude: f64, longitude: f64) -> Option<String> {
+    ((-90.0..=90.0).contains(&latitude) && (-180.0..=180.0).contains(&longitude))
+        .then(|| format!("https://www.google.com/maps/search/?api=1&query={latitude:.6}%2C{longitude:.6}"))
+}
+
 fn tag(metadata: &Metadata, id: u16, group: ExifTagGroup) -> Option<&ExifTag> {
     // Thumbnail IFDs can contain different camera settings. Use the primary image only.
     metadata.get_ifd(group, 0)?.get_tags().iter().find(|tag| tag.as_u16() == id)
@@ -216,6 +222,17 @@ mod tests {
         assert_eq!((location.latitude, location.longitude, location.altitude), (-12.5, -45.25, Some(-12.5)));
         assert_eq!(std::fs::read(&path).unwrap(), before);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn map_url_keeps_signs_and_rejects_invalid_coordinates() {
+        assert_eq!(
+            map_url(-12.5, 45.25).unwrap(),
+            "https://www.google.com/maps/search/?api=1&query=-12.500000%2C45.250000"
+        );
+        assert!(map_url(90.1, 0.0).is_none());
+        assert!(map_url(0.0, -180.1).is_none());
+        assert!(map_url(f64::NAN, 0.0).is_none());
     }
 
     #[test]

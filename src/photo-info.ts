@@ -234,10 +234,18 @@ export class PhotoDetails {
       [l.copyright, info.copyright],
     ], t.photoInfoEmpty));
     const gps = info.location;
-    this.content.append(this.section(t.photoInfoLocation, gps ? [
+    const location = this.section(t.photoInfoLocation, gps ? [
       [l.latitude, `${Math.abs(gps.latitude).toFixed(6)}° ${gps.latitude < 0 ? "S" : "N"}`],
       [l.longitude, `${Math.abs(gps.longitude).toFixed(6)}° ${gps.longitude < 0 ? "W" : "E"}`],
       [l.altitude, gps.altitude != null ? `${decimal(gps.altitude)} m` : undefined],
-    ] : [], t.photoLocationEmpty));
+    ] : [], t.photoLocationEmpty);
+    if (gps) {
+      const map = document.createElement("button");
+      map.type = "button";
+      map.textContent = t.photoOpenMap;
+      map.addEventListener("click", () => void invoke("open_map", { latitude: gps.latitude, longitude: gps.longitude }));
+      location.append(map);
+    }
+    this.content.append(location);
   }
 }

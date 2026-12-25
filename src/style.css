@@ -115,6 +115,10 @@ body:not(.mode-compare) #compare {
   border-bottom: 1px solid var(--line);
 }
 
+#photo-details section button {
+  margin-top: 12px;
+}
+
 #photo-details section:last-child {
   border-bottom: 0;
 }

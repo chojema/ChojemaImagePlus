@@ -333,12 +333,22 @@ fn open_link(url: String) -> Result<(), String> {
     if !LINKS.contains(&url.as_str()) {
         return Err("not_allowed".into());
     }
+    open_in_browser(&url)
+}
+
+#[tauri::command]
+fn open_map(latitude: f64, longitude: f64) -> Result<(), String> {
+    open_in_browser(&photo_info::map_url(latitude, longitude).ok_or("invalid_coordinates")?)
+}
+
+fn open_in_browser(url: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    let result = std::process::Command::new("/usr/bin/open").arg(&url).spawn();
+    let result = std::process::Command::new("/usr/bin/open").arg(url).spawn();
     #[cfg(windows)]
-    let result = std::process::Command::new("explorer.exe").arg(&url).spawn();
+    // explorer.exe can open a folder instead of the browser when the address has a query string.
+    let result = std::process::Command::new("rundll32.exe").arg("url.dll,FileProtocolHandler").arg(url).spawn();
     #[cfg(not(any(target_os = "macos", windows)))]
-    let result = std::process::Command::new("xdg-open").arg(&url).spawn();
+    let result = std::process::Command::new("xdg-open").arg(url).spawn();
     result.map(|_| ()).map_err(|e| e.to_string())
 }
 
@@ -562,6 +572,7 @@ pub fn run() {
             reveal,
             slideshow_list,
             open_link,
+            open_map,
             set_about_label,
             export_plan,
             export_run,

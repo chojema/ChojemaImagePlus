@@ -21,7 +21,7 @@ A lightweight, fast image viewer for Windows and macOS.
   - Fit to window, actual size, zoom, and drag to pan
   - Hold the left mouse button on a fitted image to see that spot at twice the size; move while holding to look across the whole image, and release to return
   - Rotate by 90° (view only; the original file is not changed), full screen
-  - Photo details: the right panel (below the image in a small window) shows file details, capture time, camera, lens, exposure, ISO and other main EXIF fields, plus GPS coordinates and altitude. Toggle it with the info button or I. Only information stored in the file is displayed.
+  - Photo details: the right panel (below the image in a small window) shows file details, capture time, camera, lens, exposure, ISO and other main EXIF fields, plus GPS coordinates and altitude. Toggle it with the info button or I. Only information stored in the file is displayed. If the photo has coordinates, View in Google Maps opens the place in your default browser.
 - **Videos**: videos appear in the list beside images, with a thumbnail and a play mark, and start playing when opened.
   - Play/pause (Space), skip 5 seconds (Shift + → / ←), mute (M), and the player bar for seeking and volume. Moving between files, move, copy, Trash and rename work as for images.
   - Editing, saving in another format, side-by-side compare and slideshows apply to images only.
@@ -167,7 +167,7 @@ The mouse wheel pans when the image is larger than the window, and otherwise mov
 
 ## Privacy
 
-By default the app contacts GitHub only when you click Check for updates in the About window. If you turn on Check for updates when the app opens in Settings, it also does so at launch. Photos, folders, and usage are never collected or sent. Favorites, recent folders, and settings are stored only in the app's settings folder on this computer, and thumbnails only in the app's cache folder.
+By default the app contacts GitHub only when you click Check for updates in the About window. If you turn on Check for updates when the app opens in Settings, it also does so at launch. Photos, folders, and usage are never collected or sent. The one exception is View in Google Maps: when you click it, your browser sends that photo's latitude and longitude to Google. Favorites, recent folders, and settings are stored only in the app's settings folder on this computer, and thumbnails only in the app's cache folder.
 
 ## Links
 
