@@ -24,6 +24,8 @@ pub struct PhotoInfo {
     artist: Option<String>,
     copyright: Option<String>,
     location: Option<Location>,
+    title: String,
+    tags: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -47,9 +49,11 @@ pub fn read(path: &Path) -> Result<PhotoInfo, String> {
     }
     // A missing EXIF block is normal (screenshots, exports, GIF/SVG, etc.). Malformed EXIF
     // must not prevent the viewer from displaying an otherwise readable image.
-    Ok(std::panic::catch_unwind(|| {
+    let info = std::panic::catch_unwind(|| {
         Metadata::new_from_path(path).ok().map(|metadata| extract(&metadata)).unwrap_or_default()
-    }).unwrap_or_default())
+    }).unwrap_or_default();
+    let labels = crate::labels::read(path);
+    Ok(PhotoInfo { title: labels.title, tags: labels.tags, ..info })
 }
 
 /// Google Maps address for a photo's coordinates.
@@ -177,6 +181,7 @@ fn extract(metadata: &Metadata) -> PhotoInfo {
         artist: text(metadata, 0x013b, GENERIC),
         copyright: text(metadata, 0x8298, GENERIC),
         location,
+        ..Default::default()
     }
 }
 

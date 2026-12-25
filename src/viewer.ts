@@ -66,7 +66,7 @@ export class Viewer {
   private readonly infoDetail = $<HTMLElement>("info-detail");
   private readonly zoomLabel = $<HTMLButtonElement>("zoom-label");
   private readonly view = new View(this.stage, this.img);
-  private readonly details = new PhotoDetails();
+  private readonly details: PhotoDetails;
   private readonly appWindow = getCurrentWindow();
   private readonly preloaded = new Map<string, HTMLImageElement>();
   private loadToken = 0;
@@ -87,6 +87,7 @@ export class Viewer {
     favorite: () => void;
     folders: () => void;
     trash: (path: string) => void;
+    labels: (path: string) => void;
     reveal: (path: string) => void;
     /** Resolves to whether the file was written. */
     export: (path: string, edit: Edit | null) => Promise<boolean>;
@@ -95,6 +96,7 @@ export class Viewer {
     showing: () => void;
     saved: () => void;
   }) {
+    this.details = new PhotoDetails(hooks.labels);
     const v = this.view;
     const loaded = (fn: () => void) => () => {
       if (v.loaded) {
@@ -338,6 +340,11 @@ export class Viewer {
     if (!this.entries.length) return false;
     this.show(Math.min(i, this.entries.length - 1));
     return true;
+  }
+
+  /** Reads the details again after the file's metadata changed. */
+  reloadDetails(): void {
+    this.details.reload();
   }
 
   /** Releases the displayed image when returning to the list. */

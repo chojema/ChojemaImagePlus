@@ -4,12 +4,21 @@ export interface Choice {
   primary?: boolean;
 }
 
+interface Field {
+  label: string;
+  value: string;
+  placeholder?: string;
+  selectEnd?: number;
+}
+
 export interface Question {
   title: string;
   message?: string;
   choices: Choice[];
   checkbox?: { label: string; checked: boolean };
-  input?: { label: string; value: string; selectEnd?: number };
+  input?: Field;
+  /** Several text fields; the answers come back in `values`. */
+  inputs?: Field[];
   /** Choice returned by Escape. */
   cancel?: string;
 }
@@ -18,6 +27,7 @@ export interface Answer {
   choice: string;
   checked: boolean;
   value: string;
+  values: string[];
 }
 
 export function modalOpen(): boolean {
@@ -45,19 +55,21 @@ export function ask(q: Question): Promise<Answer> {
       p.textContent = q.message;
       box.append(p);
     }
-    let input: HTMLInputElement | null = null;
-    if (q.input) {
+    const fields = q.inputs ?? (q.input ? [q.input] : []);
+    const inputs = fields.map((field) => {
       const label = document.createElement("label");
       label.className = "dialog-input";
-      label.textContent = q.input.label;
-      input = document.createElement("input");
+      label.textContent = field.label;
+      const input = document.createElement("input");
       input.type = "text";
-      input.value = q.input.value;
+      input.value = field.value;
+      input.placeholder = field.placeholder ?? "";
       input.autocomplete = "off";
       input.spellcheck = false;
       label.append(input);
       box.append(label);
-    }
+      return input;
+    });
     let checkbox: HTMLInputElement | null = null;
     if (q.checkbox) {
       const label = document.createElement("label");
@@ -77,7 +89,7 @@ export function ask(q: Question): Promise<Answer> {
       document.removeEventListener("keydown", onKey, true);
       overlay.remove();
       previous?.focus({ preventScroll: true });
-      resolve({ choice, checked: checkbox?.checked ?? false, value: input?.value ?? "" });
+      resolve({ choice, checked: checkbox?.checked ?? false, value: inputs[0]?.value ?? "", values: inputs.map((i) => i.value) });
     };
     // Keys are handled at the document level so the dialog works even if focus stayed elsewhere.
     const onKey = (e: KeyboardEvent) => {
@@ -116,7 +128,7 @@ export function ask(q: Question): Promise<Answer> {
     box.append(actions);
     overlay.append(box);
     document.body.append(overlay);
-    (input ?? primary ?? actions.querySelector("button"))?.focus();
-    if (input) input.setSelectionRange(0, q.input?.selectEnd ?? input.value.length);
+    (inputs[0] ?? primary ?? actions.querySelector("button"))?.focus();
+    inputs[0]?.setSelectionRange(0, fields[0].selectEnd ?? inputs[0].value.length);
   });
 }

@@ -122,6 +122,7 @@ function makePane(): Gallery {
     trash: (paths) => void transfer.trash(paths),
     createFolder: () => void createFolder(pane),
     rename: (path, folder) => void renameEntry(pane, path, folder),
+    labels: (paths) => void transfer.editLabels(paths),
     clipboard: (paths, cut) => void transfer.copyToClipboard(paths, cut),
     paste: (forceMove) => { if (pane.folder) void transfer.paste(pane.folder, forceMove); },
     slideshow: () => void startSlideshow(pane.folder),
@@ -200,6 +201,7 @@ const viewer = new Viewer({
   folders: () => library.toggleOpen(),
   trash: (path) => void trashFromViewer(path),
   reveal: (path) => void invoke("reveal", { path }),
+  labels: (path) => void transfer.editLabels([path]),
   export: (path, edit) => startExport([path], parentOf(path), null, edit),
   edit: (entry, edit) => void editor.open(entry, edit),
   showing: () => editor.close(),
@@ -226,6 +228,7 @@ async function trashFromViewer(path: string): Promise<void> {
 }
 const transfer = new Transfer((relocated = [], foldersChanged = false) => {
   compare.relocate(relocated);
+  viewer.reloadDetails();
   for (const p of panes) {
     p.relocate(relocated);
     void p.refreshQuiet();
@@ -530,7 +533,7 @@ window.addEventListener("keydown", (e) => {
       : e.code === "KeyD" ? toggleFavorite
       : e.code === "KeyB" ? () => (mode === "viewer" ? library.toggleOpen() : toggleSidebar())
       : e.code === "Comma" ? () => settingsDialog.open()
-      : e.code === "KeyZ" && (mode === "browser" || mode === "compare") ? () => void transfer.undo()
+      : e.code === "KeyZ" && (mode === "browser" || mode === "compare" || (mode === "viewer" && transfer.undoesLabels)) ? () => void transfer.undo()
       : digit ? () => library.openFavorite(Number(digit[1]))
       : null;
     if (command) {

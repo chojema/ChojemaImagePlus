@@ -22,6 +22,9 @@ A lightweight, fast image viewer for Windows and macOS.
   - Hold the left mouse button on a fitted image to see that spot at twice the size; move while holding to look across the whole image, and release to return
   - Rotate by 90° (view only; the original file is not changed), full screen
   - Photo details: the right panel (below the image in a small window) shows file details, capture time, camera, lens, exposure, ISO and other main EXIF fields, plus GPS coordinates and altitude. Toggle it with the info button or I. Only information stored in the file is displayed. If the photo has coordinates, View in Google Maps opens the place in your default browser.
+- **Title and tags**: add a title and tags to JPEG photos. Edit one photo from Photo details in the image view, or select several in the list and choose Edit title and tags from the context menu. For several photos you add or remove tags, and titles change only if you type one.
+  - They are saved in the file as standard metadata (XMP). Capture time, location and all other metadata, image quality, and the file's modified date stay the same. Undo with Ctrl/⌘ + Z.
+  - Editing a photo or saving it as JPEG keeps its title and tags, unless you choose to remove all metadata.
 - **Videos**: videos appear in the list beside images, with a thumbnail and a play mark, and start playing when opened.
   - Play/pause (Space), skip 5 seconds (Shift + → / ←), mute (M), and the player bar for seeking and volume. Moving between files, move, copy, Trash and rename work as for images.
   - Editing, saving in another format, side-by-side compare and slideshows apply to images only.

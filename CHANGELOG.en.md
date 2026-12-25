@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.0
+
+- Add a title and tags to JPEG photos. Edit one photo from Photo details in the image view, or several at once from the list's context menu, and undo with Ctrl/⌘ + Z. Capture time, location and other metadata, image quality, and the file's modified date stay the same.
+- Fix titles and tags being lost when a photo is edited or saved as JPEG.
+
 ## 0.23.0
 
 - Add a View in Google Maps button to the location section of photo details. It appears only for photos with coordinates, and opens them in the default browser only when you click it.

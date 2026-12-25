@@ -5,7 +5,7 @@ import { MAX_COMPARE } from "./compare";
 import { showMenu } from "./menu";
 import { settings, type SortKey } from "./settings";
 import { ThumbnailLoader } from "./thumbnails";
-import type { Done, TransferMode } from "./transfer";
+import { isJpeg, type Done, type TransferMode } from "./transfer";
 
 interface Hooks {
   navigate: (path: string, back?: boolean) => void;
@@ -18,6 +18,7 @@ interface Hooks {
   trash: (paths: string[]) => void;
   createFolder: () => void;
   rename: (path: string, folder: boolean) => void;
+  labels: (paths: string[]) => void;
   clipboard: (paths: string[], cut: boolean) => void;
   paste: (forceMove?: boolean) => void;
   slideshow: () => void;
@@ -227,6 +228,7 @@ export class Gallery {
         { label: t.menuOpen, run: () => this.openAt(i) },
         { label: t.menuCompare, run: () => this.compareSelection(), disabled: n < 2 || n > MAX_COMPARE },
         { label: t.entryRename, run: () => this.hooks.rename(paths[0], false), disabled: n !== 1 },
+        { label: t.menuLabels, run: () => this.hooks.labels(paths), disabled: !paths.some(isJpeg) },
         { label: t.clipboardCopy, run: () => this.hooks.clipboard(paths, false) },
         { label: t.clipboardCut, run: () => this.hooks.clipboard(paths, true) },
         { label: t.menuTransfer, run: () => this.hooks.transfer(paths, null) },

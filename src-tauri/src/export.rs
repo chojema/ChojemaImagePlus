@@ -323,6 +323,9 @@ pub fn render(src: &Path, options: &Options) -> io::Result<Vec<u8>> {
             bytes = with_meta;
         }
     }
+    if options.format == Format::Jpeg && options.metadata != MetaMode::Strip {
+        bytes = crate::labels::carry(src, bytes);
+    }
     if options.format == Format::Heic {
         bytes = tiff_to_heic(&bytes, options.quality)?;
     }
@@ -464,6 +467,8 @@ mod tests {
         meta.set_tag(ExifTag::GPSLatitudeRef("N".to_string()));
         meta.set_tag(ExifTag::GPSLatitude(vec![uR64 { nominator: 37, denominator: 1 }; 3]));
         meta.write_to_file(&src).unwrap();
+        let labels = crate::labels::Labels { title: "제목".into(), tags: vec!["여행".into()] };
+        fs::write(&src, crate::labels::relabel(&fs::read(&src).unwrap(), &labels).unwrap().unwrap()).unwrap();
 
         let mut opts = options(Format::Jpeg);
         opts.resize = Resize::None;
@@ -476,6 +481,7 @@ mod tests {
         let m = read(&kept);
         assert!(has(&m, 0x0110, ExifTagGroup::GENERIC), "camera model kept");
         assert!(has(&m, 0x0002, ExifTagGroup::GPS), "location kept");
+        assert_eq!(crate::labels::parse(&kept).unwrap(), labels);
         let orientation = m.get_tag(&ExifTag::Orientation(vec![])).next().map(|t| t.value_as_u8_vec(&little_exif::endian::Endian::Little));
         assert!(orientation.is_some());
 
@@ -486,6 +492,7 @@ mod tests {
 
         opts.metadata = MetaMode::Strip;
         let stripped = render(&src, &opts).unwrap();
+        assert_eq!(crate::labels::parse(&stripped).unwrap(), Default::default());
         assert!(Metadata::new_from_vec(&stripped, FileExtension::JPEG).map_or(true, |m| !has(&m, 0x0110, ExifTagGroup::GENERIC)));
         let _ = fs::remove_dir_all(base);
     }

@@ -7,6 +7,7 @@ mod files;
 mod folders;
 #[cfg(target_os = "macos")]
 mod imageio;
+mod labels;
 mod library;
 mod photo_info;
 mod protocol;
@@ -424,6 +425,51 @@ async fn transfer_undo(mode: transfer::Mode, items: Vec<transfer::Done>) -> Resu
         .map_err(|_| "failed".to_string())
 }
 
+/// What the last title and tag change replaced, for undo.
+#[derive(Default)]
+struct LabelUndo(Mutex<Vec<labels::Undo>>);
+
+#[tauri::command]
+async fn labels_set(
+    app: AppHandle,
+    paths: Vec<PathBuf>,
+    change: labels::Change,
+    cancel: tauri::State<'_, TransferCancel>,
+    last: tauri::State<'_, LabelUndo>,
+) -> Result<transfer::Outcome, String> {
+    let flag = cancel.0.clone();
+    flag.store(false, Ordering::Relaxed);
+    let (outcome, undo) = tauri::async_runtime::spawn_blocking(move || {
+        labels::run(&paths, &change, &flag, |p| {
+            let _ = app.emit("transfer-progress", p);
+        })
+    })
+    .await
+    .map_err(|_| "failed".to_string())?;
+    if !undo.is_empty() {
+        *last.0.lock().unwrap() = undo;
+    }
+    Ok(outcome)
+}
+
+#[tauri::command]
+async fn labels_undo(
+    app: AppHandle,
+    cancel: tauri::State<'_, TransferCancel>,
+    last: tauri::State<'_, LabelUndo>,
+) -> Result<transfer::Outcome, String> {
+    let flag = cancel.0.clone();
+    flag.store(false, Ordering::Relaxed);
+    let items = std::mem::take(&mut *last.0.lock().unwrap());
+    tauri::async_runtime::spawn_blocking(move || {
+        labels::undo(&items, &flag, |p| {
+            let _ = app.emit("transfer-progress", p);
+        })
+    })
+    .await
+    .map_err(|_| "failed".to_string())
+}
+
 #[tauri::command]
 fn library_get(library: tauri::State<Library>) -> Snapshot {
     library.snapshot()
@@ -474,6 +520,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(LaunchState::default())
         .manage(TransferCancel::default())
+        .manage(LabelUndo::default())
         .manage(AboutItem::default())
         .manage(update::Pending::default())
         .on_menu_event(|app, event| {
@@ -566,6 +613,8 @@ pub fn run() {
             transfer_run,
             transfer_cancel,
             transfer_undo,
+            labels_set,
+            labels_undo,
             open_privacy_settings,
             trash_plan,
             trash_files,

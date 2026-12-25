@@ -1,8 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { $, Entry, formatSize } from "./common";
 import { t } from "./i18n";
+import { isJpeg } from "./transfer";
 
 interface PhotoInfo {
+  title: string;
+  tags: string[];
   camera_make: string | null;
   camera_model: string | null;
   lens: string | null;
@@ -55,7 +58,7 @@ export class PhotoDetails {
   private width = 0;
   private height = 0;
 
-  constructor() {
+  constructor(private readonly editLabels: (path: string) => void) {
     $("photo-details-title").textContent = t.photoInfoTitle;
     const close = $("photo-details-close");
     close.title = t.photoInfoClose;
@@ -115,6 +118,16 @@ export class PhotoDetails {
     this.content.replaceChildren();
     clearTimeout(this.timer);
     this.timer = 0;
+  }
+
+  /** Reads the shown photo again, for example after its title or tags changed. */
+  reload(): void {
+    const entry = this.entry;
+    if (!entry) return;
+    const { width, height } = this;
+    this.clear();
+    this.show(entry);
+    this.dimensions(width, height);
   }
 
   private queue(): void {
@@ -212,6 +225,18 @@ export class PhotoDetails {
         this.content.append(retry);
       }
       return;
+    }
+    if (isJpeg(entry.path)) {
+      const labels = this.section(t.photoInfoLabels, [
+        [t.photoTitle, info.title],
+        [t.photoTags, info.tags.join(", ")],
+      ], t.photoLabelsEmpty);
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.textContent = t.photoLabelsEdit;
+      edit.addEventListener("click", () => this.editLabels(entry.path));
+      labels.append(edit);
+      this.content.append(labels);
     }
     const make = info.camera_make ?? "";
     const model = info.camera_model ?? "";

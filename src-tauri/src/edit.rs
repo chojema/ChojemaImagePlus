@@ -106,14 +106,15 @@ fn has_transparency(img: &DynamicImage) -> bool {
 fn encode(img: DynamicImage, src: &Path, format: Format) -> io::Result<Vec<u8>> {
     let img = if format.keeps_alpha() { img } else { export::flatten(img, [255, 255, 255]) };
     let bytes = export::encode(&img, format, QUALITY)?;
+    let labelled = |bytes| if format == Format::Jpeg { crate::labels::carry(src, bytes) } else { bytes };
     // Metadata is kept (orientation reset, since the pixels are now upright) when the format allows.
     if let (Some(meta), Some(container)) = (export::exif_for(src, MetaMode::Keep), format.exif_container()) {
         let mut with_meta = bytes.clone();
         if meta.write_to_vec(&mut with_meta, container).is_ok() {
-            return Ok(with_meta);
+            return Ok(labelled(with_meta));
         }
     }
-    Ok(bytes)
+    Ok(labelled(bytes))
 }
 
 fn part_path(path: &Path, suffix: &str) -> PathBuf {

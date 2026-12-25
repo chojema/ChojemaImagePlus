@@ -52,9 +52,16 @@ function baseName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
 }
 
+export const isJpeg = (path: string) => /\.(jpe?g|jpe|jfif)$/i.test(path);
+
+/** Tags are separated by commas; one that contains a comma is written in quotes. */
+const formatTags = (tags: string[]) => tags.map((tag) => (tag.includes(",") ? `"${tag}"` : tag)).join(", ");
+const parseTags = (text: string) =>
+  [...text.matchAll(/\s*(?:"([^"]*)"\s*(?=,|$)|([^,]+))/g)].map((m) => (m[1] ?? m[2]).trim()).filter(Boolean);
+
 /** Moving and copying images (and their pair files) between folders, with conflict prompts and undo. */
 export class Transfer {
-  private last: { mode: Mode | "rename"; items: Done[]; foldersChanged?: boolean } | null = null;
+  private last: { mode: Mode | "rename" | "labels"; items: Done[]; foldersChanged?: boolean } | null = null;
   private busy = false;
   private readonly panel = $<HTMLElement>("progress");
   private readonly label = $<HTMLElement>("progress-label");
@@ -128,6 +135,70 @@ export class Transfer {
       }
     } catch (err) { showToast(errorText(err)); return []; }
     finally { this.busy = false; }
+  }
+
+  /** Edits the title and tags stored in JPEGs. One photo shows its own values; several are changed together. */
+  async editLabels(all: string[]): Promise<void> {
+    if (this.busy || !all.length) return;
+    const paths = all.filter(isJpeg);
+    if (!paths.length) { showToast(t.labelsJpegOnly, 3500); return; }
+    this.busy = true;
+    try {
+      const single = paths.length === 1;
+      const now = single ? await invoke<{ title: string; tags: string[] }>("photo_info", { path: paths[0] }) : { title: "", tags: [] };
+      const title = now.title.replace(/[\r\n]/g, "");
+      const tags = formatTags(now.tags).replace(/[\r\n]/g, "");
+      const others = all.length - paths.length;
+      const a = await ask({
+        title: single ? t.labelsTitle : t.labelsTitleMany(paths.length),
+        message: [single ? baseName(paths[0]) : "", others ? t.labelsOthers(others) : ""].filter(Boolean).join("\n"),
+        inputs: single
+          ? [{ label: t.photoTitle, value: title }, { label: t.labelsTags, value: tags }]
+          : [
+              { label: t.photoTitle, value: "", placeholder: t.labelsKeepTitle },
+              { label: t.labelsAdd, value: "" },
+              { label: t.labelsRemove, value: "" },
+            ],
+        choices: [{ id: "save", label: t.labelsSave, primary: true }, { id: "cancel", label: t.cancel }],
+        cancel: "cancel",
+      });
+      if (a.choice !== "save") return;
+      const [newTitle, first, removed] = a.values;
+      const typed = parseTags(first);
+      // Only what was edited is sent, so untouched values stay exactly as stored.
+      const change = {
+        title: newTitle === title || (!single && !newTitle.trim()) ? null : newTitle,
+        add: !single ? typed : first === tags ? [] : typed.filter((tag) => !now.tags.includes(tag)),
+        remove: !single ? parseTags(removed) : first === tags ? [] : now.tags.filter((tag) => !typed.includes(tag)),
+      };
+      if (change.title === null && !change.add.length && !change.remove.length) return;
+      const outcome = await this.withProgress(invoke<Outcome>("labels_set", { paths, change }));
+      if (outcome.done.length) this.last = { mode: "labels", items: [] };
+      this.refresh();
+      const parts = [t.labelsDone(outcome.done.length)];
+      if (outcome.skipped) parts.push(t.labelsSame(outcome.skipped));
+      if (others) parts.push(t.labelsOthers(others));
+      if (outcome.cancelled) parts.push(t.cancelledRest);
+      if (outcome.done.length) parts.push(t.undoHint);
+      showToast(parts.join(" · "), 4000);
+      if (outcome.failed.length) await this.reportFailures(outcome.failed);
+    } catch (err) { showToast(errorText(err), 4000); }
+    finally { this.busy = false; }
+  }
+
+  /** Whether undo would restore titles and tags, the only change that can be undone from the viewer. */
+  get undoesLabels(): boolean {
+    return this.last?.mode === "labels";
+  }
+
+  private async withProgress<T>(work: Promise<T>): Promise<T> {
+    const timer = window.setTimeout(() => (this.panel.hidden = false), 300);
+    try {
+      return await work;
+    } finally {
+      clearTimeout(timer);
+      this.panel.hidden = true;
+    }
   }
 
   async copyToClipboard(paths: string[], cut: boolean): Promise<void> {
@@ -233,16 +304,12 @@ export class Transfer {
       for (const f of group) jobs.push({ src: f.src, group: f.group, resolution });
     }
 
-    const timer = window.setTimeout(() => (this.panel.hidden = false), 300);
     let outcome: Outcome;
     try {
-      outcome = await invoke<Outcome>("transfer_run", { mode, dest, jobs });
+      outcome = await this.withProgress(invoke<Outcome>("transfer_run", { mode, dest, jobs }));
     } catch (err) {
       showToast(errorText(err));
       return [];
-    } finally {
-      clearTimeout(timer);
-      this.panel.hidden = true;
     }
 
     if (outcome.done.length) this.last = { mode, items: outcome.done };
@@ -299,8 +366,9 @@ export class Transfer {
     this.last = null;
     this.busy = true;
     try {
-      const outcome = await invoke<Outcome>(last.mode === "rename" ? "rename_undo" : "transfer_undo", { mode: last.mode, items: last.items });
-      this.refresh(last.mode !== "copy" ? outcome.done : undefined, last.foldersChanged);
+      const command = last.mode === "labels" ? "labels_undo" : last.mode === "rename" ? "rename_undo" : "transfer_undo";
+      const outcome = await this.withProgress(invoke<Outcome>(command, { mode: last.mode, items: last.items }));
+      this.refresh(last.mode === "move" || last.mode === "rename" ? outcome.done : undefined, last.foldersChanged);
       showToast(t.undone(outcome.done.length));
       if (outcome.failed.length) await this.reportFailures(outcome.failed);
     } catch (err) {
