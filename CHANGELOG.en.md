@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.0
+
+- Select or deselect multiple photos using the checkbox at the top left of each thumbnail. A blue border marks selected photos, and the status bar shows the selection count.
+
 ## 0.24.0
 
 - Add a title and tags to JPEG photos. Edit one photo from Photo details in the image view, or several at once from the list's context menu, and undo with Ctrl/⌘ + Z. Capture time, location and other metadata, image quality, and the file's modified date stay the same.

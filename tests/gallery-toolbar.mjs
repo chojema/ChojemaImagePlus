@@ -118,7 +118,8 @@ try {
             convertFileSrc: () => "/sample-thumbnail",
             invoke: async (command, args) => {
               if (command === "browse") return { folders: [],
-                images: [{ name: "Sample.png", path: `${args.dir}/Sample.png`, size: 256, modified: 0 }] };
+                images: (scenario.has("multi") ? ["A.png", "B.png", "C.png"] : ["Sample.png"])
+                  .map(name => ({ name, path: `${args.dir}/${name}`, size: 256, modified: 0 })) };
               if (command === "transfer_plan") {
                 window.transferCalls.push({ command, sources: args.sources, dest: args.dest });
                 return { files: [{ src: args.sources[0], name: "Sample.png", pair: false, exists: false, group: 0 }],
@@ -200,6 +201,29 @@ try {
         await page.locator("#gallery-status").waitFor();
         assert.match(await page.locator("#gallery-status").textContent(), /Sample\.png$/);
         assert.equal((await page.locator("#gallery-status").boundingBox()).width, page.viewportSize().width, "Status line spans the window");
+        await page.goto(`${url}/?multi`);
+        const cells = first.locator(".cell[data-index]");
+        const checks = cells.locator(".cell-check");
+        const selected = first.locator(".cell.selected .cell-check:checked");
+        await cells.first().hover();
+        assert.equal(await checks.first().evaluate(el => getComputedStyle(el).opacity), "1");
+        assert.equal(await checks.last().evaluate(el => getComputedStyle(el).opacity), "0");
+        await checks.first().click();
+        assert.equal(await checks.last().evaluate(el => getComputedStyle(el).opacity), "1");
+        await checks.last().click();
+        assert.equal(await selected.count(), 2);
+        assert.match(await page.locator("#gallery-status").textContent(), /2 (of|\/) 3/);
+        await checks.first().click();
+        assert.equal(await selected.count(), 1);
+        await page.keyboard.press("Escape");
+        assert.equal(await checks.evaluateAll(list => list.some(el => el.checked)), false);
+        await cells.first().click();
+        await cells.last().click({ modifiers: ["Shift"] });
+        assert.equal(await selected.count(), 3);
+        await cells.nth(1).click();
+        assert.equal(await selected.count(), 1);
+        await checks.first().dblclick();
+        assert.equal(await first.isVisible(), true);
         await page.goto(`${url}/?oneOpen`);
         await second.locator(".gallery-path-placeholder").waitFor();
         assert.equal(await move.isDisabled(), true, "No move when the other pane has no folder");

@@ -239,6 +239,7 @@ export class Gallery {
       ]);
     });
     this.grid.addEventListener("dblclick", (e) => {
+      if (e.target instanceof HTMLInputElement) return;
       const cell = (e.target as Element).closest<HTMLElement>(".cell");
       if (cell?.dataset.folder) this.hooks.navigate(cell.dataset.folder);
       else if (cell?.dataset.index) this.openAt(Number(cell.dataset.index));
@@ -777,7 +778,12 @@ export class Gallery {
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = entry.name;
-    cell.append(frame, name);
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.className = "cell-check";
+    check.checked = this.selected.has(i);
+    check.setAttribute("aria-label", entry.name);
+    cell.append(frame, name, check);
     return cell;
   }
 
@@ -830,13 +836,16 @@ export class Gallery {
   }
 
   private paintSelection(): void {
+    this.grid.classList.toggle("has-selection", this.selected.size > 0);
     const nf = this.folders.length;
     for (const [slot, cell] of this.cells) {
       if (slot < nf) {
         cell.classList.toggle("selected", samePath(this.folders[slot]?.path, this.folderSelection));
         continue;
       }
-      cell.classList.toggle("selected", this.selected.has(slot - nf));
+      const selected = this.selected.has(slot - nf);
+      cell.classList.toggle("selected", selected);
+      cell.querySelector<HTMLInputElement>(".cell-check")!.checked = selected;
       cell.classList.toggle("focus", slot - nf === this.focus);
     }
     const shown = this.entries.length + this.folders.length;
@@ -848,7 +857,8 @@ export class Gallery {
     const n = this.selected.size;
     const one = n === 1 ? this.entries[[...this.selected][0]] : undefined;
     this.selectedFile = one ?? null;
-    this.statusText = one ? `${formatSize(one.size)} · ${new Date(one.modified).toLocaleString()} · ${one.path}` : "";
+    this.statusText = n ? this.count.textContent : "";
+    if (one) this.statusText += ` · ${formatSize(one.size)} · ${new Date(one.modified).toLocaleString()} · ${one.path}`;
     this.hooks.stateChanged();
   }
 
@@ -866,7 +876,7 @@ export class Gallery {
 
   private clickCell(i: number, e: MouseEvent): void {
     this.folderSelection = null;
-    const toggle = e.ctrlKey || e.metaKey;
+    const toggle = e.ctrlKey || e.metaKey || e.target instanceof HTMLInputElement;
     if (e.shiftKey && this.anchor >= 0) {
       const base = toggle ? new Set(this.selected) : new Set<number>();
       for (const j of this.range(this.anchor, i)) base.add(j);
@@ -1063,6 +1073,7 @@ export class Gallery {
     };
 
     this.grid.addEventListener("pointerdown", (e) => {
+      if (e.target instanceof HTMLInputElement) return;
       const cell = (e.target as Element).closest<HTMLElement>(".cell[data-index]");
       if (e.button !== 0 || !cell) return;
       start = { x: e.clientX, y: e.clientY, index: Number(cell.dataset.index), id: e.pointerId };

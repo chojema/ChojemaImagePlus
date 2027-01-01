@@ -10,7 +10,7 @@ A lightweight, fast image viewer for Windows and macOS.
   - Fill visible thumbnails first, then prepare nearby images. Cached images load without waiting behind slow generation; obsolete queued work is discarded after scrolling or switching folders.
   - The list updates automatically when other programs add or remove files in the folder.
   - Sort by name, date modified, or size; adjust thumbnail size
-  - Select several images with Ctrl (⌘) or Shift + click and browse only the selection
+  - Use the checkbox at the top left of each thumbnail or Ctrl (⌘) + click to toggle individual images. Shift + click selects a range. You can browse just the selected images.
 - **Organize and search in the list**: create a folder inside the current folder with the New folder button, the background context menu, or Ctrl/⌘ + Shift + N. The new folder is selected afterwards.
   - The name field starts with the highlighted subfolder's name, or the current folder's name when no subfolder is selected, ready to edit.
   - Select one image and press F2 or choose Rename from its context menu to change the actual filename. Subfolders can also be renamed from their context menu. Existing names are never replaced; pair files can be renamed together. Undo with Ctrl/⌘ + Z.

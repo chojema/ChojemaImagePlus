@@ -521,7 +521,9 @@ window.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyN" && mode === "browser") {
     e.preventDefault(); active().command("new-folder"); return;
   }
-  if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) {
+  if (target.classList.contains("cell-check")) {
+    if (e.code === "Space") return;
+  } else if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) {
     if (e.key === "Escape") target.blur();
     return;
   }
